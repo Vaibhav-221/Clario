@@ -119,5 +119,14 @@ service cloud.firestore {
         allow delete: if false;
       }
     }
+
+    // These collections are accessed only by server routes using Firebase Admin.
+    match /clientAccess/{tokenHash} {
+      allow read, write: if false;
+    }
+
+    match /clientResponses/{responseId} {
+      allow read, write: if false;
+    }
   }
 }

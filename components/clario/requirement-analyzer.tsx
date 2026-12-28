@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { getProjectAnalysis, saveProjectAnalysis } from "@/lib/firebase/project-analysis";
 import type { RequirementAnalysis } from "@/lib/gemini/types";
 import type { Project, ProjectAnalysisStatus } from "./types";
+import { ClientClarificationPanel } from "./client-clarification-panel";
 
 export function RequirementAnalyzer({
   projects,
@@ -29,8 +30,10 @@ export function RequirementAnalyzer({
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [splitPercent, setSplitPercent] = useState(48);
+  const [requestPanePercent, setRequestPanePercent] = useState(60);
   const [activeInsightTab, setActiveInsightTab] = useState<"all" | "confirmed" | "unclear" | "missing">("all");
   const splitContainerRef = useRef<HTMLDivElement>(null);
+  const leftColumnRef = useRef<HTMLDivElement>(null);
   const loadingSavedAnalysis = Boolean(projectId && loadedProjectId !== projectId);
   const currentAnalysis = loadedProjectId === projectId ? analysis : null;
   const currentApproved = loadedProjectId === projectId && approved;
@@ -179,17 +182,36 @@ export function RequirementAnalyzer({
     event.preventDefault();
     setSplitPercent((current) => Math.min(66, Math.max(34, current + (event.key === "ArrowRight" ? 2 : -2))));
   };
+  const updateRequestPaneFromPointer = (clientY: number) => {
+    const bounds = leftColumnRef.current?.getBoundingClientRect();
+    if (!bounds || bounds.height === 0) return;
+    const nextPercent = ((clientY - bounds.top) / bounds.height) * 100;
+    setRequestPanePercent(Math.min(70, Math.max(35, nextPercent)));
+  };
+  const startRequestResize = (event: PointerEvent<HTMLDivElement>) => {
+    event.currentTarget.setPointerCapture(event.pointerId);
+    updateRequestPaneFromPointer(event.clientY);
+  };
+  const moveRequestResize = (event: PointerEvent<HTMLDivElement>) => {
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+      updateRequestPaneFromPointer(event.clientY);
+    }
+  };
+  const handleRequestResizeKeys = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
+    event.preventDefault();
+    setRequestPanePercent((current) => Math.min(70, Math.max(35, current + (event.key === "ArrowDown" ? 2 : -2))));
+  };
 
   return (
-    <div className="flex flex-col gap-5 xl:h-full xl:min-h-0">
+    <div className="flex flex-col gap-4 xl:h-full xl:min-h-0">
       <div>
-        <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-indigo-600">AI WORKSPACE</p>
-        <h1 className="mt-1 text-2xl font-semibold tracking-tight text-slate-900">Requirement analyzer</h1>
-        <p className="mt-1 max-w-2xl text-sm text-slate-500">Turn the client&apos;s brief into requirements you can review before planning the work.</p>
+        <h1 className="text-2xl font-semibold tracking-tight text-slate-900">Requirement Analyzer</h1>
       </div>
 
       <div ref={splitContainerRef} className="flex min-h-0 flex-1 flex-col gap-4 xl:flex-row xl:gap-0">
-        <section style={{ "--left-pane-width": `${splitPercent}%` } as React.CSSProperties} className="flex min-w-0 flex-col rounded-xl border border-slate-200 bg-white p-5 sm:p-6 xl:min-h-0 xl:flex-[0_0_var(--left-pane-width)]">
+        <div ref={leftColumnRef} style={{ "--left-pane-width": `${splitPercent}%` } as React.CSSProperties} className="flex min-w-0 flex-col gap-4 xl:min-h-0 xl:flex-[0_0_var(--left-pane-width)]">
+        <section style={{ "--request-pane-height": `${requestPanePercent}%` } as React.CSSProperties} className="analyzer-scrollbar flex min-h-[400px] min-w-0 flex-1 flex-col overflow-y-auto rounded-xl border border-slate-200 bg-white p-5 sm:p-6 xl:min-h-0 xl:flex-[0_0_var(--request-pane-height)]">
           <div className="flex items-center gap-3">
             <span className="flex size-9 items-center justify-center rounded-lg bg-indigo-50 text-indigo-600"><Sparkles className="size-[17px]" /></span>
             <div>
@@ -226,7 +248,7 @@ export function RequirementAnalyzer({
             rows={10}
             maxLength={12_000}
             disabled={!projectId || loadingSavedAnalysis}
-            className="mt-4 min-h-[220px] w-full flex-1 resize-y rounded-lg border border-slate-200 bg-slate-50/60 p-4 text-sm leading-6 text-slate-700 outline-none transition placeholder:text-slate-400 focus:border-indigo-300 focus:bg-white focus:ring-2 focus:ring-indigo-100 disabled:opacity-60 xl:min-h-0"
+            className="analyzer-scrollbar mt-4 min-h-[220px] w-full flex-1 resize-y rounded-lg border border-slate-200 bg-slate-50/60 p-4 text-sm leading-6 text-slate-700 outline-none transition placeholder:text-slate-400 focus:border-indigo-300 focus:bg-white focus:ring-2 focus:ring-indigo-100 disabled:opacity-60 xl:min-h-0"
           />
           <div className="mt-2 flex items-center justify-between gap-3">
             <span className="text-[10px] text-slate-400">{sourceText.length.toLocaleString()} / 12,000 characters</span>
@@ -236,8 +258,34 @@ export function RequirementAnalyzer({
             {loading ? <LoaderCircle className="size-4 animate-spin" /> : <Sparkles className="size-4" />}
             {loading ? "Analyzing request…" : "Analyze requirements"}
           </Button>
-          <p className="mt-3 text-[10px] leading-4 text-slate-400">The brief is sent to Gemini and saved with this project.</p>
         </section>
+        <div
+          role="separator"
+          aria-label="Adjust request and clarification panel heights"
+          aria-orientation="horizontal"
+          aria-valuemin={35}
+          aria-valuemax={70}
+          aria-valuenow={Math.round(requestPanePercent)}
+          aria-valuetext={`Client request panel ${Math.round(requestPanePercent)} percent high`}
+          tabIndex={0}
+          onPointerDown={startRequestResize}
+          onPointerMove={moveRequestResize}
+          onPointerUp={stopResize}
+          onPointerCancel={stopResize}
+          onKeyDown={handleRequestResizeKeys}
+          className="group hidden h-3 shrink-0 cursor-row-resize touch-none items-center justify-center outline-none xl:flex"
+        >
+          <span className="h-1 w-14 rounded-full bg-slate-300 transition group-hover:bg-orange-400 group-focus-visible:bg-orange-500" />
+        </div>
+        <div className="min-h-[170px] min-w-0 flex-1 xl:min-h-0">
+          <ClientClarificationPanel
+            key={projectId}
+            projectId={projectId}
+            projectName={projects.find((project) => project.id === projectId)?.name ?? "Project"}
+            enabled={Boolean(currentAnalysis)}
+          />
+        </div>
+        </div>
 
         <div
           role="separator"
@@ -246,7 +294,7 @@ export function RequirementAnalyzer({
           aria-valuemin={34}
           aria-valuemax={66}
           aria-valuenow={Math.round(splitPercent)}
-          aria-valuetext={`Client request panel ${Math.round(splitPercent)} percent wide`}
+          aria-valuetext={`Client workspace panel ${Math.round(splitPercent)} percent wide`}
           tabIndex={0}
           onPointerDown={startResize}
           onPointerMove={moveResize}
