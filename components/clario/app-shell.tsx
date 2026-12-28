@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import type { User } from "firebase/auth";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
@@ -38,6 +39,9 @@ interface AppShellProps {
   onSearchChange: (value: string) => void;
   onCreateProject: () => void;
   onLogout: () => void;
+  loggingOut: boolean;
+  logoutError: string;
+  user: User | null;
   children: React.ReactNode;
 }
 
@@ -46,6 +50,9 @@ export function AppShell({
   onSearchChange,
   onCreateProject,
   onLogout,
+  loggingOut,
+  logoutError,
+  user,
   children,
 }: AppShellProps) {
   const pathname = usePathname();
@@ -57,11 +64,17 @@ export function AppShell({
   const activeLabel =
     navigation.find((item) => item.href === pathname)?.label ??
     (activePage === "settings" ? "Settings" : activePage === "help" ? "Help & Support" : "Overview");
+  const displayName = user?.displayName?.trim() || user?.email?.split("@")[0] || "Developer";
+  const initials = displayName
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase() ?? "")
+    .join("");
 
   return (
     <div className="dashboard-theme min-h-screen bg-[#f8fafc]">
       <aside className="fixed inset-y-0 left-0 z-30 hidden w-[252px] flex-col border-r border-slate-200 bg-white lg:flex">
-        <Sidebar activePage={activePage} />
+        <Sidebar activePage={activePage} displayName={displayName} initials={initials} />
       </aside>
 
       {mobileOpen && (
@@ -81,7 +94,12 @@ export function AppShell({
             >
               <X className="size-4" />
             </button>
-            <Sidebar activePage={activePage} onNavigate={() => setMobileOpen(false)} />
+            <Sidebar
+              activePage={activePage}
+              displayName={displayName}
+              initials={initials}
+              onNavigate={() => setMobileOpen(false)}
+            />
           </aside>
         </div>
       )}
@@ -155,17 +173,17 @@ export function AppShell({
             <div className="hidden h-8 w-px bg-slate-200 sm:block" />
             <details className="relative">
               <summary className="flex cursor-pointer list-none items-center gap-2 rounded-lg p-1.5 transition hover:bg-slate-50 [&::-webkit-details-marker]:hidden">
-                <span className="flex size-8 items-center justify-center rounded-full bg-[#e9e7ff] text-[11px] font-semibold text-indigo-700">VK</span>
+                <span className="flex size-8 items-center justify-center rounded-full bg-[#e9e7ff] text-[11px] font-semibold text-indigo-700">{initials}</span>
                 <span className="hidden text-left sm:block">
-                  <span className="block text-xs font-medium text-slate-800">Vaibhav</span>
+                  <span className="block max-w-32 truncate text-xs font-medium text-slate-800">{displayName}</span>
                   <span className="block text-[10px] text-slate-500">Developer</span>
                 </span>
                 <ChevronDown className="hidden size-3.5 text-slate-400 sm:block" />
               </summary>
               <div className="absolute right-0 top-12 z-40 w-48 rounded-xl border border-slate-200 bg-white p-1.5 shadow-lg">
                 <div className="px-2.5 py-2">
-                  <p className="text-xs font-medium text-slate-800">Vaibhav Kumar</p>
-                  <p className="mt-0.5 text-[11px] text-slate-500">Demo workspace</p>
+                  <p className="truncate text-xs font-medium text-slate-800">{displayName}</p>
+                  <p className="mt-0.5 truncate text-[11px] text-slate-500">{user?.email}</p>
                 </div>
                 <div className="my-1 border-t border-slate-100" />
                 <Link
@@ -177,9 +195,10 @@ export function AppShell({
                 <button
                   type="button"
                   onClick={onLogout}
-                  className="flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left text-xs text-slate-600 hover:bg-slate-50"
+                  disabled={loggingOut}
+                  className="flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left text-xs text-slate-600 hover:bg-slate-50 disabled:opacity-50"
                 >
-                  <LogOut className="size-3.5" /> Log out
+                  <LogOut className="size-3.5" /> {loggingOut ? "Logging out…" : "Log out"}
                 </button>
               </div>
             </details>
@@ -187,6 +206,11 @@ export function AppShell({
         </header>
 
         <main className="mx-auto w-full max-w-[1500px] px-4 py-7 sm:px-7 sm:py-8 lg:px-9 lg:py-9">
+          {logoutError && (
+            <p role="alert" className="mb-5 rounded-lg border border-[#70401f] bg-[#2b2119] px-4 py-3 text-xs leading-5 text-[#ffb17e]">
+              {logoutError}
+            </p>
+          )}
           {children}
         </main>
       </div>
@@ -197,15 +221,19 @@ export function AppShell({
 function Sidebar({
   activePage,
   onNavigate,
+  displayName,
+  initials,
 }: {
   activePage: PageKey;
   onNavigate?: () => void;
+  displayName: string;
+  initials: string;
 }) {
   const profileLink = (
     <Link href={pagePaths.settings} onClick={onNavigate} className="flex items-center gap-3 rounded-xl border border-slate-100 bg-slate-50/70 px-3 py-3 transition hover:border-slate-200">
-      <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-[#e9e7ff] text-[11px] font-semibold text-indigo-700">VK</span>
+      <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-[#e9e7ff] text-[11px] font-semibold text-indigo-700">{initials}</span>
       <span className="min-w-0 flex-1">
-        <span className="block truncate text-xs font-medium text-slate-800">Vaibhav Kumar</span>
+        <span className="block truncate text-xs font-medium text-slate-800">{displayName}</span>
         <span className="mt-0.5 block text-[10px] text-slate-500">Independent developer</span>
       </span>
       <ChevronDown className="size-3.5 text-slate-400" />

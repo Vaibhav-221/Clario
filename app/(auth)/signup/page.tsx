@@ -3,7 +3,7 @@ import { AuthForm } from "@/components/auth/auth-form";
 
 export const metadata: Metadata = {
   title: "Create your account — Clario",
-  description: "Create a Clario demo workspace.",
+  description: "Create your Clario developer account.",
 };
 
 export default function SignupPage() {

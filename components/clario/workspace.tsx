@@ -2,6 +2,8 @@
 
 import { createContext, useContext, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
+import { authErrorMessage } from "@/lib/firebase/auth";
+import { useAuth } from "@/components/auth/auth-provider";
 import { AppShell } from "./app-shell";
 import { CreateProjectDialog } from "./create-project-dialog";
 import { initialProjects } from "./data";
@@ -28,9 +30,12 @@ export function useDashboardState() {
 
 export function ClarioWorkspace({ children }: { children: ReactNode }) {
   const router = useRouter();
+  const { user, signOut } = useAuth();
   const [projects, setProjects] = useState(initialProjects);
   const [searchValue, setSearchValue] = useState("");
   const [createOpen, setCreateOpen] = useState(false);
+  const [logoutError, setLogoutError] = useState("");
+  const [loggingOut, setLoggingOut] = useState(false);
   const createdCount = projects.length - initialProjects.length;
 
   const navigate = (page: PageKey) => router.push(pagePaths[page]);
@@ -47,9 +52,16 @@ export function ClarioWorkspace({ children }: { children: ReactNode }) {
     setCreateOpen(false);
     router.push(pagePaths.projects);
   };
-  const logout = () => {
-    sessionStorage.removeItem("clario-demo-session");
-    router.replace("/");
+  const logoutFromWorkspace = async () => {
+    setLogoutError("");
+    setLoggingOut(true);
+    try {
+      await signOut();
+    } catch (error) {
+      setLogoutError(authErrorMessage(error));
+    } finally {
+      setLoggingOut(false);
+    }
   };
 
   return (
@@ -67,7 +79,10 @@ export function ClarioWorkspace({ children }: { children: ReactNode }) {
         searchValue={searchValue}
         onSearchChange={setSearchValue}
         onCreateProject={() => setCreateOpen(true)}
-        onLogout={logout}
+        onLogout={logoutFromWorkspace}
+        loggingOut={loggingOut}
+        logoutError={logoutError}
+        user={user}
       >
         {children}
       </AppShell>

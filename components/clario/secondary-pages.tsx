@@ -20,6 +20,7 @@ import {
   WandSparkles,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { useAuth } from "@/components/auth/auth-provider";
 import { ProjectRow, StatusBadge } from "./overview";
 import type { Project, ProjectStatus } from "./types";
 
@@ -732,8 +733,15 @@ export function FeedbackPage() {
 }
 
 export function SettingsPage() {
+  const { user } = useAuth();
   const [emailUpdates, setEmailUpdates] = useState(true);
   const [weeklySummary, setWeeklySummary] = useState(false);
+  const displayName = user?.displayName?.trim() || user?.email?.split("@")[0] || "Developer";
+  const initials = displayName
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase() ?? "")
+    .join("");
   return (
     <div className="space-y-6">
       <PageHeading
@@ -774,12 +782,12 @@ export function SettingsPage() {
         <h2 className="text-sm font-semibold text-slate-900">Your profile</h2>
         <div className="mt-4 flex items-center gap-3">
           <span className="flex size-10 items-center justify-center rounded-full bg-[#e9e7ff] text-xs font-semibold text-indigo-700">
-            VK
+            {initials}
           </span>
           <div>
-            <p className="text-xs font-medium text-slate-800">Vaibhav Kumar</p>
+            <p className="text-xs font-medium text-slate-800">{displayName}</p>
             <p className="mt-1 text-[11px] text-slate-500">
-              Independent developer
+              {user?.email}
             </p>
           </div>
         </div>
