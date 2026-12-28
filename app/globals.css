@@ -152,6 +152,31 @@
   opacity: 0.8;
 }
 
+.analyzer-scrollbar {
+  scrollbar-color: #737373 transparent;
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
+}
+
+.analyzer-scrollbar::-webkit-scrollbar {
+  width: 8px;
+}
+
+.analyzer-scrollbar::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.analyzer-scrollbar::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
+  border-radius: 999px;
+  background-color: #737373;
+  background-clip: padding-box;
+}
+
+.analyzer-scrollbar::-webkit-scrollbar-thumb:hover {
+  background-color: #a3a3a3;
+}
+
 .button-orange,
 .button-outline {
   display: inline-flex;

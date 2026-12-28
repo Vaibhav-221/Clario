@@ -198,7 +198,7 @@ export function AppShell({
           </div>
         </header>
 
-        <main className="mx-auto w-full max-w-[1500px] px-4 py-7 sm:px-7 sm:py-8 lg:px-9 lg:py-9">
+        <main className={`mx-auto w-full max-w-[1500px] px-4 py-7 sm:px-7 sm:py-8 lg:px-9 lg:py-9 ${pathname === pagePaths.analyzer ? "xl:h-[calc(100dvh-72px)] xl:overflow-hidden xl:pb-0 xl:pt-7" : ""}`}>
           {logoutError && (
             <p role="alert" className="mb-5 rounded-lg border border-[#70401f] bg-[#2b2119] px-4 py-3 text-xs leading-5 text-[#ffb17e]">
               {logoutError}

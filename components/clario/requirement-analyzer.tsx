@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import { CheckCircle2, CircleAlert, CircleHelp, LoaderCircle, Plus, Sparkles } from "lucide-react";
 import { useAuth } from "@/components/auth/auth-provider";
 import { Button } from "@/components/ui/button";
@@ -28,6 +28,9 @@ export function RequirementAnalyzer({
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [splitPercent, setSplitPercent] = useState(48);
+  const [activeInsightTab, setActiveInsightTab] = useState<"all" | "confirmed" | "unclear" | "missing">("all");
+  const splitContainerRef = useRef<HTMLDivElement>(null);
   const loadingSavedAnalysis = Boolean(projectId && loadedProjectId !== projectId);
   const currentAnalysis = loadedProjectId === projectId ? analysis : null;
   const currentApproved = loadedProjectId === projectId && approved;
@@ -151,16 +154,42 @@ export function RequirementAnalyzer({
     missing: current.missing.map((item, itemIndex) => itemIndex === index ? { ...item, [field]: value } : item),
   }));
 
+  const updateSplitFromPointer = (clientX: number) => {
+    const bounds = splitContainerRef.current?.getBoundingClientRect();
+    if (!bounds || bounds.width === 0) return;
+    const nextPercent = ((clientX - bounds.left) / bounds.width) * 100;
+    setSplitPercent(Math.min(66, Math.max(34, nextPercent)));
+  };
+  const startResize = (event: PointerEvent<HTMLDivElement>) => {
+    event.currentTarget.setPointerCapture(event.pointerId);
+    updateSplitFromPointer(event.clientX);
+  };
+  const moveResize = (event: PointerEvent<HTMLDivElement>) => {
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+      updateSplitFromPointer(event.clientX);
+    }
+  };
+  const stopResize = (event: PointerEvent<HTMLDivElement>) => {
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+      event.currentTarget.releasePointerCapture(event.pointerId);
+    }
+  };
+  const handleResizeKeys = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+    event.preventDefault();
+    setSplitPercent((current) => Math.min(66, Math.max(34, current + (event.key === "ArrowRight" ? 2 : -2))));
+  };
+
   return (
-    <div className="space-y-6">
+    <div className="flex flex-col gap-5 xl:h-full xl:min-h-0">
       <div>
         <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-indigo-600">AI WORKSPACE</p>
         <h1 className="mt-1 text-2xl font-semibold tracking-tight text-slate-900">Requirement analyzer</h1>
         <p className="mt-1 max-w-2xl text-sm text-slate-500">Turn the client&apos;s brief into requirements you can review before planning the work.</p>
       </div>
 
-      <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1.05fr)_minmax(360px,0.95fr)]">
-        <section className="rounded-xl border border-slate-200 bg-white p-5 sm:p-6">
+      <div ref={splitContainerRef} className="flex min-h-0 flex-1 flex-col gap-4 xl:flex-row xl:gap-0">
+        <section style={{ "--left-pane-width": `${splitPercent}%` } as React.CSSProperties} className="flex min-w-0 flex-col rounded-xl border border-slate-200 bg-white p-5 sm:p-6 xl:min-h-0 xl:flex-[0_0_var(--left-pane-width)]">
           <div className="flex items-center gap-3">
             <span className="flex size-9 items-center justify-center rounded-lg bg-indigo-50 text-indigo-600"><Sparkles className="size-[17px]" /></span>
             <div>
@@ -194,10 +223,10 @@ export function RequirementAnalyzer({
               }
             }}
             placeholder="Paste the client's request here…"
-            rows={13}
+            rows={10}
             maxLength={12_000}
             disabled={!projectId || loadingSavedAnalysis}
-            className="mt-4 w-full resize-y rounded-lg border border-slate-200 bg-slate-50/60 p-4 text-sm leading-6 text-slate-700 outline-none transition placeholder:text-slate-400 focus:border-indigo-300 focus:bg-white focus:ring-2 focus:ring-indigo-100 disabled:opacity-60"
+            className="mt-4 min-h-[220px] w-full flex-1 resize-y rounded-lg border border-slate-200 bg-slate-50/60 p-4 text-sm leading-6 text-slate-700 outline-none transition placeholder:text-slate-400 focus:border-indigo-300 focus:bg-white focus:ring-2 focus:ring-indigo-100 disabled:opacity-60 xl:min-h-0"
           />
           <div className="mt-2 flex items-center justify-between gap-3">
             <span className="text-[10px] text-slate-400">{sourceText.length.toLocaleString()} / 12,000 characters</span>
@@ -210,7 +239,26 @@ export function RequirementAnalyzer({
           <p className="mt-3 text-[10px] leading-4 text-slate-400">The brief is sent to Gemini and saved with this project.</p>
         </section>
 
-        <section className="min-h-[390px] rounded-xl border border-slate-200 bg-white p-5 sm:p-6" aria-live="polite">
+        <div
+          role="separator"
+          aria-label="Resize analyzer panels"
+          aria-orientation="vertical"
+          aria-valuemin={34}
+          aria-valuemax={66}
+          aria-valuenow={Math.round(splitPercent)}
+          aria-valuetext={`Client request panel ${Math.round(splitPercent)} percent wide`}
+          tabIndex={0}
+          onPointerDown={startResize}
+          onPointerMove={moveResize}
+          onPointerUp={stopResize}
+          onPointerCancel={stopResize}
+          onKeyDown={handleResizeKeys}
+          className="group hidden w-3 shrink-0 cursor-col-resize touch-none items-center justify-center outline-none xl:flex"
+        >
+          <span className="h-14 w-1 rounded-full bg-slate-300 transition group-hover:bg-indigo-400 group-focus-visible:bg-indigo-500" />
+        </div>
+
+        <section className="flex min-h-[390px] min-w-0 flex-col rounded-xl border border-slate-200 bg-white p-5 sm:p-6 xl:min-h-0 xl:flex-1" aria-live="polite">
           <div className="flex items-center gap-3">
             <span className="flex size-9 items-center justify-center rounded-lg bg-violet-50 text-violet-600"><Sparkles className="size-[17px]" /></span>
             <div>
@@ -218,33 +266,54 @@ export function RequirementAnalyzer({
               <p className="mt-0.5 text-xs text-slate-500">{currentAnalysis ? (currentApproved ? "Approved project analysis" : "Review and edit before approval") : "Your structured brief"}</p>
             </div>
           </div>
+          <div className="analyzer-scrollbar mt-4 min-h-0 flex-1 overflow-y-auto pr-2">
           {loadingSavedAnalysis ? (
             <div className="flex min-h-[315px] items-center justify-center gap-2 text-xs text-slate-500"><LoaderCircle className="size-4 animate-spin" />Loading saved analysis…</div>
           ) : currentAnalysis ? (
-            <div className="mt-5 space-y-5">
+            <div className="space-y-5">
+              <div role="tablist" aria-label="Filter requirement insights" className="grid grid-cols-4 gap-1 rounded-lg border border-slate-200 bg-slate-50 p-1">
+                {([
+                  ["all", "All", currentAnalysis.confirmed.length + currentAnalysis.unclear.length + currentAnalysis.missing.length],
+                  ["confirmed", "Confirmed", currentAnalysis.confirmed.length],
+                  ["unclear", "Unclear", currentAnalysis.unclear.length],
+                  ["missing", "Missing", currentAnalysis.missing.length],
+                ] as const).map(([tab, label, count]) => (
+                  <button
+                    key={tab}
+                    type="button"
+                    role="tab"
+                    aria-selected={activeInsightTab === tab}
+                    onClick={() => setActiveInsightTab(tab)}
+                    className={`flex min-w-0 items-center justify-center gap-1.5 rounded-md px-2 py-2 text-[10px] font-semibold transition sm:text-xs ${activeInsightTab === tab ? "bg-white text-slate-900 shadow-sm ring-1 ring-slate-200" : "text-slate-500 hover:bg-white/70 hover:text-slate-800"}`}
+                  >
+                    <span className="truncate">{label}</span>
+                    <span className={`rounded-full px-1.5 py-0.5 text-[9px] leading-none ${activeInsightTab === tab ? "bg-indigo-50 text-indigo-700" : "bg-slate-200/70 text-slate-500"}`}>{count}</span>
+                  </button>
+                ))}
+              </div>
               <label className="block text-[10px] font-semibold uppercase tracking-wider text-slate-400">Project summary
                 <textarea value={currentAnalysis.summary} onChange={(event) => updateSummary(event.target.value)} rows={3} className="mt-2 w-full rounded-lg border border-slate-200 p-3 text-sm font-normal normal-case leading-5 text-slate-700 outline-none focus:border-indigo-300 focus:ring-2 focus:ring-indigo-100" />
               </label>
-              <RequirementSection title="Confirmed" count={currentAnalysis.confirmed.length} tone="green" icon={<CheckCircle2 className="size-4" />}>
+              {(activeInsightTab === "all" || activeInsightTab === "confirmed") && <RequirementSection title="Confirmed" count={currentAnalysis.confirmed.length} tone="green" icon={<CheckCircle2 className="size-4" />}>
                 {currentAnalysis.confirmed.map((item, index) => <article key={`confirmed-${index}`} className="rounded-lg border border-emerald-100 bg-emerald-50/40 p-3">
                   <EditableField label="Requirement" value={item.requirement} onChange={(value) => updateConfirmed(index, "requirement", value)} />
                   <EditableField label="Evidence" value={item.evidence} onChange={(value) => updateConfirmed(index, "evidence", value)} />
                 </article>)}
-              </RequirementSection>
-              <RequirementSection title="Unclear" count={currentAnalysis.unclear.length} tone="amber" icon={<CircleHelp className="size-4" />}>
+              </RequirementSection>}
+              {(activeInsightTab === "all" || activeInsightTab === "unclear") && <RequirementSection title="Unclear" count={currentAnalysis.unclear.length} tone="amber" icon={<CircleHelp className="size-4" />}>
                 {currentAnalysis.unclear.map((item, index) => <article key={`unclear-${index}`} className="rounded-lg border border-amber-100 bg-amber-50/40 p-3">
                   <EditableField label="Topic" value={item.topic} onChange={(value) => updateUnclear(index, "topic", value)} />
                   <EditableField label="Evidence" value={item.evidence} onChange={(value) => updateUnclear(index, "evidence", value)} />
                   <EditableField label="Question for client" value={item.question} onChange={(value) => updateUnclear(index, "question", value)} />
                 </article>)}
-              </RequirementSection>
-              <RequirementSection title="Missing" count={currentAnalysis.missing.length} tone="rose" icon={<CircleAlert className="size-4" />}>
+              </RequirementSection>}
+              {(activeInsightTab === "all" || activeInsightTab === "missing") && <RequirementSection title="Missing" count={currentAnalysis.missing.length} tone="rose" icon={<CircleAlert className="size-4" />}>
                 {currentAnalysis.missing.map((item, index) => <article key={`missing-${index}`} className="rounded-lg border border-rose-100 bg-rose-50/40 p-3">
                   <EditableField label="Topic" value={item.topic} onChange={(value) => updateMissing(index, "topic", value)} />
                   <EditableField label="Why it matters" value={item.why} onChange={(value) => updateMissing(index, "why", value)} />
                   <EditableField label="Question for client" value={item.question} onChange={(value) => updateMissing(index, "question", value)} />
                 </article>)}
-              </RequirementSection>
+              </RequirementSection>}
               <div className="border-t border-slate-100 pt-4">
                 <div className="flex flex-wrap gap-2">
                   {hasUnsavedEdits && <Button onClick={() => void persistAnalysis("draft")} disabled={saving} variant="outline" className="h-9 gap-2 text-xs">{saving && <LoaderCircle className="size-3.5 animate-spin" />}Save draft</Button>}
@@ -263,6 +332,7 @@ export function RequirementAnalyzer({
               <p className="mt-2 max-w-[270px] text-xs leading-5 text-slate-500">{projectId ? "Paste the client's request and run an analysis to see confirmed, unclear, and missing requirements." : "Create a project to begin the requirement analysis workflow."}</p>
             </div>
           )}
+          </div>
         </section>
       </div>
     </div>

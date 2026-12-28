@@ -1,6 +1,6 @@
 import "server-only";
 
-import { GoogleGenAI, Type } from "@google/genai";
+import { GoogleGenAI, ThinkingLevel, Type } from "@google/genai";
 import type { RequirementAnalysis } from "./types";
 
 const analysisSchema = {
@@ -99,8 +99,9 @@ ${sourceText}
     config: {
       responseMimeType: "application/json",
       responseJsonSchema: analysisSchema,
+      thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
       temperature: 0.2,
-      maxOutputTokens: 2500,
+      maxOutputTokens: 1600,
     },
   });
 
