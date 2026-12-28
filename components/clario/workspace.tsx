@@ -1,17 +1,18 @@
 "use client";
 
-import { createContext, useContext, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { authErrorMessage } from "@/lib/firebase/auth";
 import { useAuth } from "@/components/auth/auth-provider";
 import { AppShell } from "./app-shell";
 import { CreateProjectDialog } from "./create-project-dialog";
-import { initialProjects } from "./data";
+import { createProject as createFirestoreProject, subscribeToProjects } from "@/lib/firebase/projects";
 import { pagePaths, type NewProject, type PageKey, type Project } from "./types";
 
 interface DashboardState {
   projects: Project[];
-  createdCount: number;
+  projectsLoading: boolean;
+  projectsError: string;
   searchValue: string;
   onSearchChange: (value: string) => void;
   onCreateProject: () => void;
@@ -31,23 +32,45 @@ export function useDashboardState() {
 export function ClarioWorkspace({ children }: { children: ReactNode }) {
   const router = useRouter();
   const { user, signOut } = useAuth();
-  const [projects, setProjects] = useState(initialProjects);
+  const uid = user?.uid;
+  const [projectState, setProjectState] = useState<{
+    uid: string;
+    projects: Project[];
+    loading: boolean;
+    error: string;
+  }>({ uid: "", projects: [], loading: false, error: "" });
+  const projects = projectState.uid === uid ? projectState.projects : [];
+  const projectsLoading = Boolean(uid) && (
+    projectState.uid !== uid || projectState.loading
+  );
+  const projectsError = projectState.uid === uid ? projectState.error : "";
   const [searchValue, setSearchValue] = useState("");
   const [createOpen, setCreateOpen] = useState(false);
   const [logoutError, setLogoutError] = useState("");
   const [loggingOut, setLoggingOut] = useState(false);
-  const createdCount = projects.length - initialProjects.length;
 
   const navigate = (page: PageKey) => router.push(pagePaths[page]);
-  const createProject = (newProject: NewProject) => {
-    const project: Project = {
-      ...newProject,
-      id: `project-${Date.now()}`,
-      status: "Planning",
-      progress: 0,
-      updated: "Just now",
-    };
-    setProjects((current) => [project, ...current]);
+  useEffect(() => {
+    if (!uid) return;
+    return subscribeToProjects(
+      uid,
+      (nextProjects) => {
+        setProjectState({ uid, projects: nextProjects, loading: false, error: "" });
+      },
+      () => {
+        setProjectState({
+          uid,
+          projects: [],
+          loading: false,
+          error: "Could not load your projects. Check your Firestore rules and try again.",
+        });
+      },
+    );
+  }, [uid]);
+
+  const createProject = async (newProject: NewProject) => {
+    if (!user) throw new Error("Sign in again before creating a project.");
+    await createFirestoreProject(user.uid, newProject);
     setSearchValue("");
     setCreateOpen(false);
     router.push(pagePaths.projects);
@@ -68,7 +91,8 @@ export function ClarioWorkspace({ children }: { children: ReactNode }) {
     <DashboardContext.Provider
       value={{
         projects,
-        createdCount,
+        projectsLoading,
+        projectsError,
         searchValue,
         onSearchChange: setSearchValue,
         onCreateProject: () => setCreateOpen(true),
@@ -84,6 +108,11 @@ export function ClarioWorkspace({ children }: { children: ReactNode }) {
         logoutError={logoutError}
         user={user}
       >
+        {projectsError && (
+          <p role="alert" className="mb-5 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-xs text-red-700">
+            {projectsError}
+          </p>
+        )}
         {children}
       </AppShell>
       <CreateProjectDialog

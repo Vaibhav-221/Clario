@@ -1,0 +1,284 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { CheckCircle2, CircleAlert, CircleHelp, LoaderCircle, Plus, Sparkles } from "lucide-react";
+import { useAuth } from "@/components/auth/auth-provider";
+import { Button } from "@/components/ui/button";
+import { getProjectAnalysis, saveProjectAnalysis } from "@/lib/firebase/project-analysis";
+import type { RequirementAnalysis } from "@/lib/gemini/types";
+import type { Project, ProjectAnalysisStatus } from "./types";
+
+export function RequirementAnalyzer({
+  projects,
+  onCreateProject,
+}: {
+  projects: Project[];
+  onCreateProject: () => void;
+}) {
+  const { user } = useAuth();
+  const [selectedProjectId, setSelectedProjectId] = useState("");
+  const projectId = projects.some((project) => project.id === selectedProjectId)
+    ? selectedProjectId
+    : projects[0]?.id ?? "";
+  const [sourceText, setSourceText] = useState("");
+  const [analysis, setAnalysis] = useState<RequirementAnalysis | null>(null);
+  const [loadedProjectId, setLoadedProjectId] = useState("");
+  const [approved, setApproved] = useState(false);
+  const [hasUnsavedEdits, setHasUnsavedEdits] = useState(false);
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const loadingSavedAnalysis = Boolean(projectId && loadedProjectId !== projectId);
+  const currentAnalysis = loadedProjectId === projectId ? analysis : null;
+  const currentApproved = loadedProjectId === projectId && approved;
+
+  useEffect(() => {
+    if (!projectId) return;
+    let active = true;
+    void getProjectAnalysis(projectId)
+      .then((saved) => {
+        if (!active) return;
+        setLoadedProjectId(projectId);
+        setSourceText(saved?.sourceText ?? "");
+        setAnalysis(saved?.analysis ?? null);
+        setApproved(saved?.status === "approved");
+        setHasUnsavedEdits(false);
+      })
+      .catch(() => {
+        if (active) {
+          setLoadedProjectId(projectId);
+          setAnalysis(null);
+          setError("Could not load this project's saved analysis. Check your Firestore rules and try again.");
+        }
+      });
+    return () => { active = false; };
+  }, [projectId]);
+
+  const persistAnalysis = async (status: ProjectAnalysisStatus) => {
+    if (!user || !projectId || loadedProjectId !== projectId || !analysis) return;
+    setSaving(true);
+    setError("");
+    try {
+      await saveProjectAnalysis(user.uid, projectId, sourceText.trim(), analysis, status);
+      setApproved(status === "approved");
+      setHasUnsavedEdits(false);
+    } catch {
+      setError("Could not save this analysis. Check your Firestore rules and try again.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const analyze = async () => {
+    const text = sourceText.trim();
+    if (!projectId) {
+      setError("Create or select a project before analyzing requirements.");
+      return;
+    }
+    if (!text) {
+      setError("Paste a client request to analyze.");
+      return;
+    }
+    if (text.length > 12_000) {
+      setError("Keep the client request under 12,000 characters.");
+      return;
+    }
+    if (!user) {
+      setError("Sign in again before analyzing requirements.");
+      return;
+    }
+
+    setLoading(true);
+    setError("");
+    setAnalysis(null);
+    setApproved(false);
+    try {
+      const idToken = await user.getIdToken();
+      const response = await fetch("/api/analyze-requirements", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${idToken}`,
+        },
+        body: JSON.stringify({ sourceText: text }),
+      });
+      const result: unknown = await response.json();
+      if (!response.ok) {
+        const message =
+          typeof result === "object" && result !== null && "error" in result &&
+          typeof result.error === "string"
+            ? result.error
+            : "Clario couldn’t analyze this request. Please try again.";
+        throw new Error(message);
+      }
+      if (
+        typeof result !== "object" || result === null || !("analysis" in result) ||
+        typeof result.analysis !== "object" || result.analysis === null
+      ) {
+        throw new Error("Clario received an unexpected response. Please try again.");
+      }
+      const nextAnalysis = result.analysis as RequirementAnalysis;
+      await saveProjectAnalysis(user.uid, projectId, text, nextAnalysis, "draft");
+      setAnalysis(nextAnalysis);
+      setHasUnsavedEdits(false);
+    } catch (requestError) {
+      setError(
+        requestError instanceof Error
+          ? requestError.message
+          : "Clario couldn’t analyze this request. Please try again.",
+      );
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const editAnalysis = (update: (current: RequirementAnalysis) => RequirementAnalysis) => {
+    setAnalysis((current) => current ? update(current) : current);
+    setApproved(false);
+    setHasUnsavedEdits(true);
+  };
+  const updateSummary = (summary: string) => editAnalysis((current) => ({ ...current, summary }));
+  const updateConfirmed = (index: number, field: "requirement" | "evidence", value: string) => editAnalysis((current) => ({
+    ...current,
+    confirmed: current.confirmed.map((item, itemIndex) => itemIndex === index ? { ...item, [field]: value } : item),
+  }));
+  const updateUnclear = (index: number, field: "topic" | "evidence" | "question", value: string) => editAnalysis((current) => ({
+    ...current,
+    unclear: current.unclear.map((item, itemIndex) => itemIndex === index ? { ...item, [field]: value } : item),
+  }));
+  const updateMissing = (index: number, field: "topic" | "why" | "question", value: string) => editAnalysis((current) => ({
+    ...current,
+    missing: current.missing.map((item, itemIndex) => itemIndex === index ? { ...item, [field]: value } : item),
+  }));
+
+  return (
+    <div className="space-y-6">
+      <div>
+        <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-indigo-600">AI WORKSPACE</p>
+        <h1 className="mt-1 text-2xl font-semibold tracking-tight text-slate-900">Requirement analyzer</h1>
+        <p className="mt-1 max-w-2xl text-sm text-slate-500">Turn the client&apos;s brief into requirements you can review before planning the work.</p>
+      </div>
+
+      <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1.05fr)_minmax(360px,0.95fr)]">
+        <section className="rounded-xl border border-slate-200 bg-white p-5 sm:p-6">
+          <div className="flex items-center gap-3">
+            <span className="flex size-9 items-center justify-center rounded-lg bg-indigo-50 text-indigo-600"><Sparkles className="size-[17px]" /></span>
+            <div>
+              <h2 className="text-sm font-semibold text-slate-900">Client&apos;s original request</h2>
+              <p className="mt-0.5 text-xs text-slate-500">Choose a project and paste its brief.</p>
+            </div>
+          </div>
+          {projects.length > 0 ? (
+            <label className="mt-5 block text-xs font-medium text-slate-600">Project
+              <select value={projectId} onChange={(event) => { setSelectedProjectId(event.target.value); setError(""); }} className="mt-1.5 h-10 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-700 outline-none focus:border-indigo-300 focus:ring-2 focus:ring-indigo-100">
+                {projects.map((project) => <option key={project.id} value={project.id}>{project.name} · {project.client}</option>)}
+              </select>
+            </label>
+          ) : (
+            <div className="mt-5 rounded-lg border border-indigo-100 bg-indigo-50/50 p-4">
+              <p className="text-xs leading-5 text-slate-600">Create a project first so the brief and approved analysis can be saved together.</p>
+              <Button onClick={onCreateProject} className="mt-3 h-9 gap-2 px-3 text-xs"><Plus className="size-3.5" />Create project</Button>
+            </div>
+          )}
+          <label htmlFor="client-request" className="sr-only">Paste client requirement</label>
+          <textarea
+            id="client-request"
+            value={sourceText}
+            onChange={(event) => {
+              setSourceText(event.target.value);
+              setError("");
+              if (analysis) {
+                setAnalysis(null);
+                setApproved(false);
+                setHasUnsavedEdits(false);
+              }
+            }}
+            placeholder="Paste the client's request here…"
+            rows={13}
+            maxLength={12_000}
+            disabled={!projectId || loadingSavedAnalysis}
+            className="mt-4 w-full resize-y rounded-lg border border-slate-200 bg-slate-50/60 p-4 text-sm leading-6 text-slate-700 outline-none transition placeholder:text-slate-400 focus:border-indigo-300 focus:bg-white focus:ring-2 focus:ring-indigo-100 disabled:opacity-60"
+          />
+          <div className="mt-2 flex items-center justify-between gap-3">
+            <span className="text-[10px] text-slate-400">{sourceText.length.toLocaleString()} / 12,000 characters</span>
+            {error && <span role="alert" className="text-xs text-red-600">{error}</span>}
+          </div>
+          <Button onClick={analyze} disabled={loading || loadingSavedAnalysis || !projectId || !user} className="mt-4 h-10 w-full gap-2 sm:w-auto sm:px-5">
+            {loading ? <LoaderCircle className="size-4 animate-spin" /> : <Sparkles className="size-4" />}
+            {loading ? "Analyzing request…" : "Analyze requirements"}
+          </Button>
+          <p className="mt-3 text-[10px] leading-4 text-slate-400">The brief is sent to Gemini and saved with this project.</p>
+        </section>
+
+        <section className="min-h-[390px] rounded-xl border border-slate-200 bg-white p-5 sm:p-6" aria-live="polite">
+          <div className="flex items-center gap-3">
+            <span className="flex size-9 items-center justify-center rounded-lg bg-violet-50 text-violet-600"><Sparkles className="size-[17px]" /></span>
+            <div>
+              <h2 className="text-sm font-semibold text-slate-900">Requirement insights</h2>
+              <p className="mt-0.5 text-xs text-slate-500">{currentAnalysis ? (currentApproved ? "Approved project analysis" : "Review and edit before approval") : "Your structured brief"}</p>
+            </div>
+          </div>
+          {loadingSavedAnalysis ? (
+            <div className="flex min-h-[315px] items-center justify-center gap-2 text-xs text-slate-500"><LoaderCircle className="size-4 animate-spin" />Loading saved analysis…</div>
+          ) : currentAnalysis ? (
+            <div className="mt-5 space-y-5">
+              <label className="block text-[10px] font-semibold uppercase tracking-wider text-slate-400">Project summary
+                <textarea value={currentAnalysis.summary} onChange={(event) => updateSummary(event.target.value)} rows={3} className="mt-2 w-full rounded-lg border border-slate-200 p-3 text-sm font-normal normal-case leading-5 text-slate-700 outline-none focus:border-indigo-300 focus:ring-2 focus:ring-indigo-100" />
+              </label>
+              <RequirementSection title="Confirmed" count={currentAnalysis.confirmed.length} tone="green" icon={<CheckCircle2 className="size-4" />}>
+                {currentAnalysis.confirmed.map((item, index) => <article key={`confirmed-${index}`} className="rounded-lg border border-emerald-100 bg-emerald-50/40 p-3">
+                  <EditableField label="Requirement" value={item.requirement} onChange={(value) => updateConfirmed(index, "requirement", value)} />
+                  <EditableField label="Evidence" value={item.evidence} onChange={(value) => updateConfirmed(index, "evidence", value)} />
+                </article>)}
+              </RequirementSection>
+              <RequirementSection title="Unclear" count={currentAnalysis.unclear.length} tone="amber" icon={<CircleHelp className="size-4" />}>
+                {currentAnalysis.unclear.map((item, index) => <article key={`unclear-${index}`} className="rounded-lg border border-amber-100 bg-amber-50/40 p-3">
+                  <EditableField label="Topic" value={item.topic} onChange={(value) => updateUnclear(index, "topic", value)} />
+                  <EditableField label="Evidence" value={item.evidence} onChange={(value) => updateUnclear(index, "evidence", value)} />
+                  <EditableField label="Question for client" value={item.question} onChange={(value) => updateUnclear(index, "question", value)} />
+                </article>)}
+              </RequirementSection>
+              <RequirementSection title="Missing" count={currentAnalysis.missing.length} tone="rose" icon={<CircleAlert className="size-4" />}>
+                {currentAnalysis.missing.map((item, index) => <article key={`missing-${index}`} className="rounded-lg border border-rose-100 bg-rose-50/40 p-3">
+                  <EditableField label="Topic" value={item.topic} onChange={(value) => updateMissing(index, "topic", value)} />
+                  <EditableField label="Why it matters" value={item.why} onChange={(value) => updateMissing(index, "why", value)} />
+                  <EditableField label="Question for client" value={item.question} onChange={(value) => updateMissing(index, "question", value)} />
+                </article>)}
+              </RequirementSection>
+              <div className="border-t border-slate-100 pt-4">
+                <div className="flex flex-wrap gap-2">
+                  {hasUnsavedEdits && <Button onClick={() => void persistAnalysis("draft")} disabled={saving} variant="outline" className="h-9 gap-2 text-xs">{saving && <LoaderCircle className="size-3.5 animate-spin" />}Save draft</Button>}
+                  <Button onClick={() => void persistAnalysis("approved")} disabled={saving || (currentApproved && !hasUnsavedEdits)} className="h-9 gap-2 text-xs">
+                    {saving ? <LoaderCircle className="size-3.5 animate-spin" /> : <CheckCircle2 className="size-4" />}
+                    {saving ? "Saving…" : currentApproved && !hasUnsavedEdits ? "Analysis approved" : "Approve analysis"}
+                  </Button>
+                </div>
+                <p className="mt-2 text-[10px] leading-4 text-slate-400">Drafts and approvals are saved to this project in Firestore.</p>
+              </div>
+            </div>
+          ) : (
+            <div className="flex min-h-[315px] flex-col items-center justify-center px-5 text-center">
+              <div className="flex size-16 items-center justify-center rounded-2xl border border-indigo-100 bg-indigo-50/70 text-indigo-500"><Sparkles className="size-7" strokeWidth={1.5} /></div>
+              <h3 className="mt-5 text-sm font-medium text-slate-800">{projectId ? "Ready to clarify the brief" : "Start with a project"}</h3>
+              <p className="mt-2 max-w-[270px] text-xs leading-5 text-slate-500">{projectId ? "Paste the client's request and run an analysis to see confirmed, unclear, and missing requirements." : "Create a project to begin the requirement analysis workflow."}</p>
+            </div>
+          )}
+        </section>
+      </div>
+    </div>
+  );
+}
+
+function EditableField({ label, value, onChange }: { label: string; value: string; onChange: (value: string) => void }) {
+  return <label className="mt-2 block text-[10px] font-medium text-slate-500">{label}
+    <textarea value={value} onChange={(event) => onChange(event.target.value)} rows={2} className="mt-1 w-full resize-y rounded-md border border-white/80 bg-white/80 p-2 text-xs font-normal leading-5 text-slate-700 outline-none focus:border-indigo-300 focus:ring-2 focus:ring-indigo-100" />
+  </label>;
+}
+
+function RequirementSection({ title, count, tone, icon, children }: { title: string; count: number; tone: "green" | "amber" | "rose"; icon: React.ReactNode; children: React.ReactNode }) {
+  const colors = { green: "text-emerald-700", amber: "text-amber-700", rose: "text-rose-700" };
+  return <section>
+    <h3 className={`mb-2 flex items-center gap-2 text-xs font-semibold ${colors[tone]}`}>{icon}{title}<span className="rounded-full bg-slate-100 px-1.5 py-0.5 text-[10px] text-slate-500">{count}</span></h3>
+    {count ? <div className="space-y-2">{children}</div> : <p className="rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-500">No items identified.</p>}
+  </section>;
+}

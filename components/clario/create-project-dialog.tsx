@@ -2,14 +2,14 @@
 
 import { useState, type FormEvent } from "react";
 import { Dialog } from "@base-ui/react/dialog";
-import { Plus, X } from "lucide-react";
+import { LoaderCircle, Plus, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { NewProject } from "./types";
 
 interface CreateProjectDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  onCreate: (project: NewProject) => void;
+  onCreate: (project: NewProject) => Promise<void>;
 }
 
 const inputClass =
@@ -22,10 +22,12 @@ export function CreateProjectDialog({
   onCreate,
 }: CreateProjectDialogProps) {
   const [error, setError] = useState("");
+  const [saving, setSaving] = useState(false);
 
-  const submit = (event: FormEvent<HTMLFormElement>) => {
+  const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const formData = new FormData(event.currentTarget);
+    const form = event.currentTarget;
+    const formData = new FormData(form);
     const project: NewProject = {
       name: String(formData.get("name") ?? "").trim(),
       client: String(formData.get("client") ?? "").trim(),
@@ -40,9 +42,16 @@ export function CreateProjectDialog({
     }
 
     setError("");
-    onCreate(project);
-    event.currentTarget.reset();
-    onOpenChange(false);
+    setSaving(true);
+    try {
+      await onCreate(project);
+      form.reset();
+      onOpenChange(false);
+    } catch {
+      setError("Could not save this project. Check your Firestore setup and try again.");
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
@@ -89,7 +98,7 @@ export function CreateProjectDialog({
                     name="client"
                     required
                     maxLength={80}
-                    placeholder="e.g. Rahul Sharma"
+                    placeholder="Enter client name"
                     className={inputClass}
                   />
                 </label>
@@ -145,9 +154,9 @@ export function CreateProjectDialog({
                     </Button>
                   }
                 />
-                <Button type="submit" className="h-10 gap-2 px-4">
-                  <Plus className="size-4" />
-                  Create project
+                <Button type="submit" disabled={saving} className="h-10 gap-2 px-4">
+                  {saving ? <LoaderCircle className="size-4 animate-spin" /> : <Plus className="size-4" />}
+                  {saving ? "Saving project…" : "Create project"}
                 </Button>
               </div>
             </form>

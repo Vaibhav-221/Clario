@@ -37,6 +37,8 @@ export interface Project {
   deadline?: string;
 }
 
+export type ProjectAnalysisStatus = "draft" | "approved";
+
 export interface NewProject {
   name: string;
   client: string;

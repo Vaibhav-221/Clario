@@ -9,16 +9,19 @@ import {
   ProposalsPage,
   SettingsPage,
 } from "./secondary-pages";
+import { useAuth } from "@/components/auth/auth-provider";
 import { Overview } from "./overview";
 import { useDashboardState } from "./workspace";
 
 export function DashboardOverviewPage() {
-  const { projects, createdCount, onCreateProject, onNavigate } =
-    useDashboardState();
+  const { projects, projectsLoading, onCreateProject, onNavigate } = useDashboardState();
+  const { user } = useAuth();
+  const developerName = user?.displayName?.trim() || user?.email?.split("@")[0] || "there";
   return (
     <Overview
       projects={projects}
-      createdCount={createdCount}
+      projectsLoading={projectsLoading}
+      developerName={developerName}
       onCreateProject={onCreateProject}
       onNavigate={onNavigate}
     />
@@ -26,11 +29,12 @@ export function DashboardOverviewPage() {
 }
 
 export function DashboardProjectsPage() {
-  const { projects, searchValue, onSearchChange, onCreateProject } =
+  const { projects, projectsLoading, searchValue, onSearchChange, onCreateProject } =
     useDashboardState();
   return (
     <ProjectsPage
       projects={projects}
+      projectsLoading={projectsLoading}
       searchValue={searchValue}
       onSearchChange={onSearchChange}
       onCreateProject={onCreateProject}
@@ -39,7 +43,8 @@ export function DashboardProjectsPage() {
 }
 
 export function DashboardAnalyzerPage() {
-  return <AnalyzerPage />;
+  const { projects, onCreateProject } = useDashboardState();
+  return <AnalyzerPage projects={projects} onCreateProject={onCreateProject} />;
 }
 
 export function DashboardProposalsPage() {

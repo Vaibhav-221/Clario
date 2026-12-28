@@ -47,5 +47,77 @@ service cloud.firestore {
         && request.resource.data.updatedAt == request.time;
       allow delete: if false;
     }
+
+    function ownsProject(projectId) {
+      return request.auth != null
+        && get(/databases/$(database)/documents/projects/$(projectId)).data.ownerUid == request.auth.uid;
+    }
+
+    function validProject(data) {
+      return data.keys().hasAll([
+          'ownerUid', 'name', 'client', 'description', 'category', 'deadline',
+          'status', 'progress', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerUid', 'name', 'client', 'description', 'category', 'deadline',
+          'status', 'progress', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerUid is string
+        && data.name is string && data.name.size() > 0 && data.name.size() <= 80
+        && data.client is string && data.client.size() > 0 && data.client.size() <= 80
+        && data.description is string && data.description.size() <= 500
+        && data.category is string && data.category.size() > 0 && data.category.size() <= 80
+        && data.deadline is string && data.deadline.size() <= 20
+        && data.status in ['In Progress', 'Pending Approval', 'Planning', 'Completed']
+        && data.progress is number && data.progress >= 0 && data.progress <= 100
+        && data.createdAt is timestamp
+        && data.updatedAt == request.time;
+    }
+
+    match /projects/{projectId} {
+      allow read: if request.auth != null && resource.data.ownerUid == request.auth.uid;
+      allow create: if request.auth != null
+        && request.resource.data.ownerUid == request.auth.uid
+        && validProject(request.resource.data)
+        && request.resource.data.createdAt == request.time;
+      allow update: if request.auth != null
+        && resource.data.ownerUid == request.auth.uid
+        && request.resource.data.ownerUid == resource.data.ownerUid
+        && request.resource.data.createdAt == resource.data.createdAt
+        && validProject(request.resource.data);
+      allow delete: if false;
+
+      match /analyses/{analysisId} {
+        function validAnalysis(data) {
+          return data.keys().hasAll([
+              'ownerUid', 'projectId', 'sourceText', 'analysis', 'status',
+              'createdAt', 'updatedAt', 'approvedAt'
+            ])
+            && data.keys().hasOnly([
+              'ownerUid', 'projectId', 'sourceText', 'analysis', 'status',
+              'createdAt', 'updatedAt', 'approvedAt'
+            ])
+            && data.ownerUid == request.auth.uid
+            && data.projectId == projectId
+            && data.sourceText is string && data.sourceText.size() > 0 && data.sourceText.size() <= 12000
+            && data.analysis is map
+            && data.status in ['draft', 'approved']
+            && data.createdAt is timestamp
+            && data.updatedAt == request.time
+            && (data.approvedAt == null || data.approvedAt == request.time);
+        }
+
+        allow read: if ownsProject(projectId);
+        allow create: if ownsProject(projectId)
+          && validAnalysis(request.resource.data)
+          && request.resource.data.createdAt == request.time;
+        allow update: if ownsProject(projectId)
+          && validAnalysis(request.resource.data)
+          && request.resource.data.ownerUid == resource.data.ownerUid
+          && request.resource.data.projectId == resource.data.projectId
+          && request.resource.data.createdAt == resource.data.createdAt;
+        allow delete: if false;
+      }
+    }
   }
 }

@@ -1,13 +1,9 @@
 import {
-  ArrowDownRight,
   ArrowRight,
-  ArrowUpRight,
-  Check,
   CircleDashed,
   Clock3,
   FileCheck2,
   FolderKanban,
-  MessageCircleMore,
   MoreHorizontal,
   Plus,
   Sparkles,
@@ -19,60 +15,25 @@ import type { PageKey, Project, ProjectStatus } from "./types";
 
 interface OverviewProps {
   projects: Project[];
-  createdCount: number;
+  projectsLoading: boolean;
+  developerName: string;
   onCreateProject: () => void;
   onNavigate: (page: PageKey) => void;
 }
 
-const metrics = [
-  {
-    label: "Total projects",
-    value: "12",
-    context: "Across your workspace",
-    icon: FolderKanban,
-    iconClass: "bg-indigo-50 text-indigo-600",
-    change: "+2 this month",
-    changeIcon: ArrowUpRight,
-    changeClass: "text-emerald-600",
-  },
-  {
-    label: "Active projects",
-    value: "5",
-    context: "Currently in development",
-    icon: CircleDashed,
-    iconClass: "bg-sky-50 text-sky-600",
-    change: "2 on track",
-    changeIcon: ArrowUpRight,
-    changeClass: "text-sky-600",
-  },
-  {
-    label: "Pending approvals",
-    value: "3",
-    context: "Waiting on your clients",
-    icon: Clock3,
-    iconClass: "bg-amber-50 text-amber-600",
-    change: "Needs attention",
-    changeIcon: ArrowDownRight,
-    changeClass: "text-amber-600",
-  },
-  {
-    label: "Completed projects",
-    value: "4",
-    context: "Successfully delivered",
-    icon: FileCheck2,
-    iconClass: "bg-emerald-50 text-emerald-600",
-    change: "This year",
-    changeIcon: ArrowUpRight,
-    changeClass: "text-emerald-600",
-  },
-];
-
 export function Overview({
   projects,
-  createdCount,
+  projectsLoading,
+  developerName,
   onCreateProject,
   onNavigate,
 }: OverviewProps) {
+  const metrics = [
+    { label: "Total projects", value: projects.length, context: "In your workspace", icon: FolderKanban, iconClass: "bg-indigo-50 text-indigo-600" },
+    { label: "Active projects", value: projects.filter((project) => project.status === "In Progress").length, context: "Currently in development", icon: CircleDashed, iconClass: "bg-sky-50 text-sky-600" },
+    { label: "Pending approvals", value: projects.filter((project) => project.status === "Pending Approval").length, context: "Waiting for a decision", icon: Clock3, iconClass: "bg-amber-50 text-amber-600" },
+    { label: "Completed projects", value: projects.filter((project) => project.status === "Completed").length, context: "Marked complete", icon: FileCheck2, iconClass: "bg-emerald-50 text-emerald-600" },
+  ];
   return (
     <div className="space-y-8">
       <section className="flex flex-col justify-between gap-5 sm:flex-row sm:items-end">
@@ -81,7 +42,7 @@ export function Overview({
             YOUR WORKSPACE AT A GLANCE
           </p>
           <h2 className="text-[26px] font-semibold tracking-[-0.04em] text-slate-900 sm:text-[30px]">
-            Good morning, Vaibhav{" "}
+            Welcome back, {developerName}{" "}
             <span aria-hidden="true" className="text-[25px]">
               👋
             </span>
@@ -103,11 +64,8 @@ export function Overview({
         aria-label="Project overview"
         className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4"
       >
-        {metrics.map((metric, index) => {
+        {metrics.map((metric) => {
           const Icon = metric.icon;
-          const ChangeIcon = metric.changeIcon;
-          const value =
-            index === 0 ? String(Number(metric.value) + createdCount) : metric.value;
           return (
             <article
               key={metric.label}
@@ -117,19 +75,13 @@ export function Overview({
                 <div className={`flex size-9 items-center justify-center rounded-lg ${metric.iconClass}`}>
                   <Icon className="size-[17px]" strokeWidth={1.9} />
                 </div>
-                <span
-                  className={`flex items-center gap-0.5 pt-1 text-[10px] font-medium ${metric.changeClass}`}
-                >
-                  <ChangeIcon className="size-3.5" />
-                  {metric.change}
-                </span>
               </div>
               <p className="mt-4 text-[13px] font-medium text-slate-500">
                 {metric.label}
               </p>
               <div className="mt-0.5 flex items-end justify-between">
                 <p className="text-[27px] font-semibold tracking-[-0.04em] text-slate-900">
-                  {value}
+                  {projectsLoading ? "—" : metric.value}
                 </p>
                 <p className="pb-1 text-[10px] text-slate-400">{metric.context}</p>
               </div>
@@ -370,36 +322,6 @@ function QuickAction({
 }
 
 function ActivityCard() {
-  const activities = [
-    {
-      icon: Plus,
-      color: "bg-indigo-50 text-indigo-600",
-      title: "New project created",
-      detail: "E-commerce Website",
-      time: "2 hours ago",
-    },
-    {
-      icon: MessageCircleMore,
-      color: "bg-sky-50 text-sky-600",
-      title: "Requirement clarification received",
-      detail: "Portfolio Website · Ananya",
-      time: "Yesterday",
-    },
-    {
-      icon: FileCheck2,
-      color: "bg-amber-50 text-amber-600",
-      title: "Proposal sent for approval",
-      detail: "Restaurant Management System",
-      time: "Mar 21, 2025",
-    },
-    {
-      icon: Check,
-      color: "bg-emerald-50 text-emerald-600",
-      title: "Milestone marked complete",
-      detail: "Learning Management Platform",
-      time: "Mar 20, 2025",
-    },
-  ];
   return (
     <div className="rounded-xl border border-slate-200/90 bg-white">
       <div className="px-5 py-[18px] sm:px-6">
@@ -408,31 +330,10 @@ function ActivityCard() {
           The latest updates across your projects.
         </p>
       </div>
-      <div className="px-5 pb-2 sm:px-6">
-        {activities.map((activity, index) => {
-          const Icon = activity.icon;
-          return (
-            <div key={activity.title} className="flex gap-3">
-              <div className="flex flex-col items-center">
-                <span className={`flex size-7 shrink-0 items-center justify-center rounded-full ${activity.color}`}>
-                  <Icon className="size-3.5" />
-                </span>
-                {index < activities.length - 1 && (
-                  <span className="my-1 w-px flex-1 bg-slate-100" />
-                )}
-              </div>
-              <div className="min-w-0 flex-1 pb-4">
-                <p className="text-[11px] font-medium leading-4 text-slate-800">
-                  {activity.title}
-                </p>
-                <p className="mt-0.5 truncate text-[10px] text-slate-500">
-                  {activity.detail}
-                </p>
-                <p className="mt-1 text-[10px] text-slate-400">{activity.time}</p>
-              </div>
-            </div>
-          );
-        })}
+      <div className="px-5 pb-5 sm:px-6">
+        <p className="rounded-lg bg-slate-50 px-3 py-6 text-center text-xs text-slate-500">
+          Activity will appear here as you work on projects.
+        </p>
       </div>
     </div>
   );

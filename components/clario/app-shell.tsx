@@ -151,22 +151,15 @@ export function AppShell({
                 className="relative rounded-lg p-2 text-slate-500 transition hover:bg-slate-100 hover:text-slate-800"
               >
                 <Bell className="size-[18px]" />
-                <span className="absolute right-[7px] top-[7px] size-1.5 rounded-full bg-indigo-500 ring-2 ring-white" />
               </button>
               {notificationsOpen && (
                 <div className="absolute right-0 top-12 z-40 w-[min(310px,calc(100vw-2rem))] rounded-xl border border-slate-200 bg-white p-4 shadow-lg">
                   <div className="flex items-center justify-between">
                     <p className="text-sm font-semibold text-slate-900">Notifications</p>
-                    <span className="rounded-full bg-indigo-50 px-2 py-0.5 text-[11px] font-medium text-indigo-700">2 new</span>
                   </div>
-                  <div className="mt-3 space-y-3">
-                    <p className="border-t border-slate-100 pt-3 text-xs leading-5 text-slate-600">
-                      <span className="font-medium text-slate-800">Ananya Verma</span> left feedback on Portfolio Website.
-                    </p>
-                    <p className="border-t border-slate-100 pt-3 text-xs leading-5 text-slate-600">
-                      Your proposal for <span className="font-medium text-slate-800">E-commerce Website</span> is ready to review.
-                    </p>
-                  </div>
+                  <p className="mt-3 border-t border-slate-100 pt-3 text-xs leading-5 text-slate-500">
+                    You&apos;re all caught up.
+                  </p>
                 </div>
               )}
             </div>
@@ -272,7 +265,6 @@ function Sidebar({
               >
                 <Icon className="size-[17px]" strokeWidth={active ? 2 : 1.8} />
                 {item.label}
-                {item.key === "proposals" && <span className="ml-auto rounded-full bg-amber-50 px-1.5 py-0.5 text-[10px] font-medium text-amber-700">3</span>}
               </Link>
             );
           })}
