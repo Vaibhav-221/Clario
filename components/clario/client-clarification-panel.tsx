@@ -145,9 +145,9 @@ export function ClientClarificationPanel({ projectId, projectName, enabled }: { 
       <Dialog.Root open={Boolean(selectedResponse)} onOpenChange={(open) => { if (!open) setSelectedResponse(null); }}>
         <Dialog.Portal>
           <Dialog.Backdrop className="fixed inset-0 z-50 bg-slate-950/55 backdrop-blur-[2px] data-[ending-style]:opacity-0 data-[starting-style]:opacity-0 transition-opacity" />
-          <Dialog.Viewport className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto p-4 sm:p-6">
-            <Dialog.Popup className="dashboard-theme w-full max-w-2xl rounded-2xl border border-slate-200 bg-white shadow-[0_24px_80px_-24px_rgba(15,23,42,0.45)] outline-none data-[ending-style]:scale-[0.98] data-[starting-style]:scale-[0.98] transition-transform">
-              <div className="flex items-start justify-between gap-4 border-b border-slate-100 px-5 py-5 sm:px-7">
+          <Dialog.Viewport className="fixed inset-0 z-50 flex items-center justify-center overflow-hidden p-3 sm:p-6">
+            <Dialog.Popup className="dashboard-theme flex max-h-[calc(100dvh-1.5rem)] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-[0_24px_80px_-24px_rgba(15,23,42,0.45)] outline-none data-[ending-style]:scale-[0.98] data-[starting-style]:scale-[0.98] transition-transform">
+              <div className="flex shrink-0 items-start justify-between gap-4 border-b border-slate-100 px-5 py-4 sm:px-7 sm:py-5">
                 <div className="flex items-start gap-3">
                   <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-orange-50 text-orange-600"><MessageSquareText className="size-5" /></span>
                   <div>
@@ -158,7 +158,7 @@ export function ClientClarificationPanel({ projectId, projectName, enabled }: { 
                 <Dialog.Close aria-label="Close client response" className="rounded-lg p-2 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"><X className="size-4" /></Dialog.Close>
               </div>
 
-              <div className="analyzer-scrollbar max-h-[min(60vh,520px)] space-y-3 overflow-y-auto px-5 py-4 sm:px-7">
+              <div className="analyzer-scrollbar max-h-[calc(100dvh-11rem)] space-y-3 overflow-y-auto overscroll-contain px-5 py-4 sm:px-7">
                 {selectedResponse?.answers.map((answer, index) => <article key={answer.questionId} className="rounded-xl border border-slate-200 bg-slate-50/60 p-4">
                   <div className="flex items-center gap-2">
                     <span className={`rounded-full px-2 py-1 text-[9px] font-semibold uppercase tracking-wide ${answer.category === "unclear" ? "bg-amber-100 text-amber-800" : "bg-rose-100 text-rose-800"}`}>{answer.category === "unclear" ? "Needs detail" : "Missing"}</span>
@@ -172,7 +172,7 @@ export function ClientClarificationPanel({ projectId, projectName, enabled }: { 
                 </article>)}
               </div>
 
-              <div className="flex flex-col gap-3 border-t border-slate-100 px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-7">
+              <div className="flex shrink-0 flex-col gap-3 border-t border-slate-100 px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-7">
                 <p className="text-[10px] leading-4 text-slate-500">Use these answers to update the agreed project scope.</p>
                 <div className="flex gap-2 sm:justify-end">
                   <Dialog.Close render={<Button variant="outline" className="h-9 px-3 text-xs">Close</Button>} />

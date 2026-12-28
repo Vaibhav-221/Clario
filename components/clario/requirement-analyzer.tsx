@@ -210,7 +210,7 @@ export function RequirementAnalyzer({
       </div>
 
       <div ref={splitContainerRef} className="flex min-h-0 flex-1 flex-col gap-4 xl:flex-row xl:gap-0">
-        <div ref={leftColumnRef} style={{ "--left-pane-width": `${splitPercent}%` } as React.CSSProperties} className="flex min-w-0 flex-col gap-4 xl:min-h-0 xl:flex-[0_0_var(--left-pane-width)]">
+        <div ref={leftColumnRef} style={{ "--left-pane-width": `${splitPercent}%` } as React.CSSProperties} className="flex min-w-0 flex-col gap-4 xl:gap-0 xl:min-h-0 xl:flex-[0_0_var(--left-pane-width)]">
         <section style={{ "--request-pane-height": `${requestPanePercent}%` } as React.CSSProperties} className="analyzer-scrollbar flex min-h-[400px] min-w-0 flex-1 flex-col overflow-y-auto rounded-xl border border-slate-200 bg-white p-5 sm:p-6 xl:min-h-0 xl:flex-[0_0_var(--request-pane-height)]">
           <div className="flex items-center gap-3">
             <span className="flex size-9 items-center justify-center rounded-lg bg-indigo-50 text-indigo-600"><Sparkles className="size-[17px]" /></span>
@@ -275,7 +275,7 @@ export function RequirementAnalyzer({
           onKeyDown={handleRequestResizeKeys}
           className="group hidden h-3 shrink-0 cursor-row-resize touch-none items-center justify-center outline-none xl:flex"
         >
-          <span className="h-1 w-14 rounded-full bg-slate-300 transition group-hover:bg-orange-400 group-focus-visible:bg-orange-500" />
+          <span className="h-1 w-14 rounded-full bg-orange-500/70 transition group-hover:bg-orange-500 group-focus-visible:bg-orange-500" />
         </div>
         <div className="min-h-[170px] min-w-0 flex-1 xl:min-h-0">
           <ClientClarificationPanel
