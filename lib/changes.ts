@@ -46,6 +46,7 @@ export function decideChange(changes: Change[], phases: Phase[], changeId: unkno
   const status: Change["status"] = approve ? "approved" : "rejected";
   const added: Phase = {
     id: randomUUID(),
+    changeId: change.id,
     title: `Change: ${change.request.replace(/\s+/g, " ").slice(0, 100)}`,
     tasks: (change.tasks ?? []).map((title) => ({ id: randomUUID(), title, status: "pending" })),
   };

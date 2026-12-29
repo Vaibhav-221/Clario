@@ -22,7 +22,10 @@ async function load({ params }: Context) {
 const view = (data: FirebaseFirestore.DocumentData) => ({
   projectName: data.projectName,
   clientName: data.clientName,
-  phases: data.phases,
+  phases: (data.phases as Phase[]).map((phase) => ({
+    ...phase,
+    tasks: phase.tasks.map(({ id, title, status }) => ({ id, title, status })),
+  })),
   comments: data.comments ?? [],
   changes: data.changes ?? [],
   progress: progressOf(data.phases),

@@ -8,15 +8,23 @@ const id = (value: unknown) => (/^[A-Za-z0-9-]{1,40}$/.test(String(value)) ? Str
 
 export function cleanPhases(value: unknown): Phase[] {
   if (!Array.isArray(value)) return [];
-  return value.slice(0, 20).map((phase) => ({
+  const phases: Phase[] = value.slice(0, 20).map((phase) => ({
     id: id(phase?.id),
     title: text(phase?.title, 120) || "Untitled phase",
+    ...(phase?.changeId ? { changeId: id(phase.changeId) } : {}),
     tasks: (Array.isArray(phase?.tasks) ? phase.tasks : []).slice(0, 40).map((task: Record<string, unknown>) => ({
       id: id(task?.id),
       title: text(task?.title, 200) || "Untitled task",
       status: task?.status === "done" || task?.status === "in_progress" ? task.status : "pending",
+      ...(Number(task?.hours) > 0 ? { hours: Math.min(Number(task.hours), 10_000) } : {}),
+      ...(typeof task?.after === "string" && task.after ? { after: id(task.after) } : {}),
     })),
   }));
+  const known = new Set(phases.flatMap((p) => p.tasks.map((t) => t.id)));
+  for (const task of phases.flatMap((p) => p.tasks)) {
+    if (task.after && !known.has(task.after)) delete task.after;
+  }
+  return phases;
 }
 
 export function newComment(phases: Phase[], phaseId: unknown, value: unknown, from: Comment["from"]): Comment | null {

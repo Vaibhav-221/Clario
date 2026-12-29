@@ -16,6 +16,32 @@ async function getOwner(request: Request) {
   }
 }
 
+const STANDARD_QUESTIONS = [
+  { id: "standard-goals", category: "missing" as const, prompt: "What is the main goal of this project? Write \"not sure\" if you don't know yet." },
+  { id: "standard-budget", category: "missing" as const, prompt: "What budget do you have in mind? Write \"not sure\" if you don't know yet." },
+  { id: "standard-design", category: "missing" as const, prompt: "Do you have design preferences or example sites? Write \"not sure\" if you don't know yet." },
+];
+
+export async function GET(request: Request, { params }: { params: Promise<{ projectId: string }> }) {
+  const auth = await getOwner(request);
+  if (!auth.uid) return auth.error;
+  const { projectId } = await params;
+  if (!/^[A-Za-z0-9_-]{1,128}$/.test(projectId)) {
+    return NextResponse.json({ error: "Project not found." }, { status: 404 });
+  }
+  try {
+    const links = await getAdminFirestore().collection("clientAccess").where("projectId", "==", projectId).get();
+    const active = links.docs.some((link) => {
+      const data = link.data();
+      return data.ownerUid === auth.uid && !data.revokedAt && !data.submittedAt && data.expiresAt?.toMillis() > Date.now();
+    });
+    return NextResponse.json({ active }, { headers: { "Cache-Control": "no-store" } });
+  } catch (error) {
+    console.error("Client form link check failed", error instanceof Error ? error.name : "unknown error");
+    return NextResponse.json({ error: "Clario could not check the client form link." }, { status: 503 });
+  }
+}
+
 export async function POST(request: Request, { params }: { params: Promise<{ projectId: string }> }) {
   const auth = await getOwner(request);
   if (!auth.uid) return auth.error;
@@ -38,10 +64,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ pro
     if (!analysis || analysis.ownerUid !== auth.uid || analysis.projectId !== projectId) {
       return NextResponse.json({ error: "Analyze this project before sharing clarification questions." }, { status: 409 });
     }
-    const questions = collectClientQuestions(analysis.analysis);
-    if (!questions.length) {
-      return NextResponse.json({ error: "There are no unclear or missing questions to send." }, { status: 409 });
-    }
+    const questions = [...collectClientQuestions(analysis.analysis).slice(0, 40 - STANDARD_QUESTIONS.length), ...STANDARD_QUESTIONS];
 
     const token = createClientToken();
     const tokenHash = hashClientToken(token);

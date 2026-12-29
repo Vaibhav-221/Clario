@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { isFirebaseAdminConfigured, verifyFirebaseIdToken } from "@/lib/firebase/admin";
 import { analyzeRequirements } from "@/lib/gemini/analysis";
+import { consumeAiCredit } from "@/lib/usage";
 
 const MAX_BODY_BYTES = 16_384;
 const MAX_SOURCE_LENGTH = 12_000;
@@ -121,6 +122,9 @@ export async function POST(request: Request) {
   }
 
   try {
+    if (!(await consumeAiCredit(uid))) {
+      return NextResponse.json({ error: "Daily AI limit reached. Try again tomorrow." }, { status: 429 });
+    }
     const analysis = await analyzeRequirements(sourceText.trim());
     return NextResponse.json({ analysis }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
