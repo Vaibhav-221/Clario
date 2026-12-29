@@ -5,50 +5,89 @@ import { Button } from "@/components/ui/button";
 import type { Change, Comment, Phase } from "@/lib/plan-types";
 import { DeveloperChanges } from "./developer-changes";
 import { Thread } from "./thread";
-import { ProjectPicker, usePlanApi } from "./use-plan";
+import { Panel, Stat, Tabs } from "./ui";
+import { ProjectPicker, useAutoRefresh, usePlanApi } from "./use-plan";
+
+const tabs = [["action", "Needs you"], ["all", "Everything"]] as const;
 
 export function Feedback() {
-  return <ProjectPicker title="Client feedback">{(id) => <Threads projectId={id} />}</ProjectPicker>;
+  return (
+    <ProjectPicker eyebrow="Client collaboration" title="Client Feedback" description="Answer comments and handle scope changes in one place.">
+      {(id) => <Inbox projectId={id} />}
+    </ProjectPicker>
+  );
 }
 
-function Threads({ projectId }: { projectId: string }) {
+function Inbox({ projectId }: { projectId: string }) {
   const { user, call } = usePlanApi(projectId);
   const [data, setData] = useState<{ phases: Phase[]; comments: Comment[]; changes: Change[]; saved: boolean } | null>(null);
   const [error, setError] = useState("");
+  const [tab, setTab] = useState<(typeof tabs)[number][0]>("action");
 
   const load = () => {
     if (!user) return;
-    void call("GET").then(setData).catch((e: Error) => setError(e.message));
+    void call("GET")
+      .then((result) => { setData(result); setError(""); })
+      .catch((e: Error) => setError(e.message));
   };
   // Load once per project and signed-in user.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(load, [projectId, user]);
+  useAutoRefresh(load);
 
   if (!data) return <p className="text-sm text-slate-500">{error || "Loading…"}</p>;
   if (!data.saved) return <p className="text-sm text-slate-500">Save the project plan first.</p>;
 
+  const commentsFor = (phaseId: string) => data.comments.filter((c) => c.phaseId === phaseId);
+  const unanswered = data.phases.filter((p) => commentsFor(p.id).at(-1)?.from === "client");
+  const pending = data.changes.filter((c) => c.status === "requested");
+  const waiting = data.changes.filter((c) => c.status === "quoted" || c.status === "needs_changes");
+  const changes = tab === "action" ? pending : [...data.changes].reverse();
+  const phases = tab === "action" ? unanswered : data.phases;
+
   return (
     <div className="space-y-4 text-slate-800">
-      <Button variant="outline" onClick={load}>Refresh</Button>
-      <DeveloperChanges
-        changes={data.changes}
-        onSend={async (body) => {
-          const result = await call("POST", body);
-          setData((current) => current && { ...current, changes: result.changes });
-        }}
-      />
-      {data.phases.map((phase) => (
-        <section key={phase.id} className="rounded-xl border border-slate-200 bg-white p-4">
-          <h2 className="text-sm font-semibold">{phase.title}</h2>
-          <Thread
-            comments={data.comments.filter((c) => c.phaseId === phase.id)}
-            onSend={async (text) => {
-              const result = await call("POST", { action: "comment", phaseId: phase.id, text });
-              setData((current) => current && { ...current, comments: result.comments });
+      <div className="grid gap-3 sm:grid-cols-3">
+        <Stat label="To estimate" value={pending.length} />
+        <Stat label="Unanswered comments" value={unanswered.length} />
+        <Stat label="Waiting on client" value={waiting.length} />
+      </div>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <Tabs items={tabs} active={tab} onChange={setTab} />
+        <div className="flex items-center gap-3">
+          <span className="text-xs text-slate-500">Updates every 20 seconds</span>
+          <Button variant="outline" onClick={load}>Refresh now</Button>
+        </div>
+      </div>
+      {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
+      <div className="grid items-start gap-4 xl:grid-cols-2">
+        <Panel title="Scope change requests" detail="Estimate, send back or decline.">
+          <DeveloperChanges
+            changes={changes}
+            onSend={async (body) => {
+              const result = await call("POST", body);
+              setData((current) => current && { ...current, changes: result.changes });
             }}
           />
-        </section>
-      ))}
+        </Panel>
+        <Panel title="Conversations" detail="Comments grouped by phase.">
+          <div className="space-y-3">
+            {!phases.length && <p className="text-sm text-slate-500">You are all caught up.</p>}
+            {phases.map((phase) => (
+              <article key={phase.id} className="rounded-xl border border-slate-200 bg-slate-50 p-3">
+                <h3 className="text-sm font-semibold">{phase.title}</h3>
+                <Thread
+                  comments={commentsFor(phase.id)}
+                  onSend={async (text) => {
+                    const result = await call("POST", { action: "comment", phaseId: phase.id, text });
+                    setData((current) => current && { ...current, comments: result.comments });
+                  }}
+                />
+              </article>
+            ))}
+          </div>
+        </Panel>
+      </div>
     </div>
   );
 }

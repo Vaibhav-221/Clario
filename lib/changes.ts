@@ -17,13 +17,24 @@ export function requestChange(changes: Change[], value: unknown): Change[] | nul
   return [...changes, { id: randomUUID(), request, status: "requested", version: 1 }];
 }
 
+export function resubmitChange(changes: Change[], changeId: unknown, value: unknown): Change[] | null {
+  const change = changes.find((c) => c.id === changeId);
+  const request = typeof value === "string" ? value.trim().slice(0, 1000) : "";
+  if (!change || change.status !== "needs_changes" || !request) return null;
+  const next: Change = { id: change.id, request, status: "requested", version: change.version + 1 };
+  return changes.map((c) => (c.id === change.id ? next : c));
+}
+
 export function answerChange(changes: Change[], body: Record<string, unknown>): Change[] | null {
   const change = changes.find((c) => c.id === body.changeId);
-  if (!change || (change.status !== "requested" && change.status !== "quoted")) return null;
+  if (!change || !["requested", "needs_changes", "quoted"].includes(change.status)) return null;
   const note = typeof body.note === "string" ? body.note.trim().slice(0, 1000) : "";
   let next: Change;
   if (body.action === "decline") {
     next = { ...change, status: "declined", note, version: change.version + 1 };
+  } else if (body.action === "revise") {
+    if (!note) return null;
+    next = { id: change.id, request: change.request, status: "needs_changes", note, version: change.version + 1 };
   } else {
     const hours = amount(body.hours, 10_000);
     const rate = amount(body.rate, 1_000_000);

@@ -2,7 +2,10 @@ import { randomUUID } from "node:crypto";
 import { Timestamp } from "firebase-admin/firestore";
 import { CLIENT_LINK_TTL_MS, createClientToken, hashClientToken, readJsonBody } from "@/lib/client-requirements";
 import { getAdminFirestore, isFirebaseAdminConfigured, verifyFirebaseIdToken } from "@/lib/firebase/admin";
+import { getApprovedProposal } from "@/lib/approved-proposal";
 import { answerChange } from "@/lib/changes";
+import { aiErrorMessage } from "@/lib/gemini/errors";
+import { draftPlan } from "@/lib/gemini/plan-draft";
 import { generateCodingPrompt } from "@/lib/gemini/prompt";
 import { cleanPhases, newComment } from "@/lib/plan";
 import { dependencyProblem, isComplete, progressOf, type Phase } from "@/lib/plan-types";
@@ -30,8 +33,8 @@ async function load(request: Request, { params }: Context) {
   const projectRef = db.collection("projects").doc(projectId);
   const project = (await projectRef.get()).data();
   if (project?.ownerUid !== uid) return json({ error: "Project not found." }, 404);
-  const proposal = (await db.collection("proposals").doc(projectId).get()).data();
-  if (proposal?.status !== "approved") return json({ error: "The client must approve the proposal first." }, 409);
+  const proposal = await getApprovedProposal(db, projectId);
+  if (!proposal) return json({ error: "The client must approve the proposal first." }, 409);
   return { db, uid, projectId, projectRef, project, proposal, ref: db.collection("plans").doc(projectId) };
 }
 
@@ -40,7 +43,7 @@ export async function GET(request: Request, context: Context) {
   if (access instanceof Response) return access;
   const saved = (await access.ref.get()).data();
   if (saved) return json({ phases: saved.phases, comments: saved.comments ?? [], changes: saved.changes ?? [], rate: saved.rate ?? 0, revision: saved.revision ?? 0, saved: true });
-  const phases: Phase[] = String(access.proposal.content?.phases ?? "")
+  const phases: Phase[] = String(access.proposal.phases)
     .split("\n")
     .map((line) => line.replace(/^\s*(?:(?:[-*•]|\d{1,2}[.)](?!\d))\s*)+/, "").trim())
     .filter(Boolean)
@@ -104,6 +107,17 @@ export async function POST(request: Request, context: Context) {
     return json({ url: `${new URL(request.url).origin}/client/progress/${token}` });
   }
 
+  if (body?.action === "draft") {
+    if (isPromptLimited(access.uid)) return json({ error: "Wait a minute before asking the AI again." }, 429);
+    try {
+      if (!(await consumeAiCredit(access.uid))) return json({ error: "Daily AI limit reached. Try again tomorrow." }, 429);
+      return json({ phases: await draftPlan(String(access.project.name ?? "Project"), access.proposal) });
+    } catch (error) {
+      console.error("Plan drafting failed", error instanceof Error ? error.name : "unknown error");
+      return json({ error: aiErrorMessage(error, "Clario couldn’t draft a plan right now. Please try again.") }, 503);
+    }
+  }
+
   if (body?.action === "prompt") {
     if (isPromptLimited(access.uid)) return json({ error: "Wait a minute before generating more prompts." }, 429);
     const phase = ((await ref.get()).data()?.phases as Phase[] | undefined)?.find((p) => p.id === body.phaseId);
@@ -112,26 +126,26 @@ export async function POST(request: Request, context: Context) {
       if (!(await consumeAiCredit(access.uid))) return json({ error: "Daily AI limit reached. Try again tomorrow." }, 429);
       const prompt = await generateCodingPrompt({
         project: String(access.project.name ?? "Project"),
-        scope: String(access.proposal.content?.scope ?? ""),
-        exclusions: String(access.proposal.content?.exclusions ?? ""),
+        scope: access.proposal.scope,
+        exclusions: access.proposal.exclusions,
         phase: phase.title,
         tasks: phase.tasks.map((task) => task.title),
       });
       return json({ prompt });
     } catch (error) {
       console.error("Prompt generation failed", error instanceof Error ? error.name : "unknown error");
-      return json({ error: "Clario couldn’t generate a prompt right now. Please try again." }, 503);
+      return json({ error: aiErrorMessage(error, "Clario couldn’t generate a prompt right now. Please try again.") }, 503);
     }
   }
 
-  if (body?.action === "quote" || body?.action === "decline") {
+  if (body?.action === "quote" || body?.action === "decline" || body?.action === "revise") {
     const changes = await db.runTransaction(async (transaction) => {
       const current = (await transaction.get(ref)).data();
       const next = current && answerChange(current.changes ?? [], body);
       if (next) transaction.update(ref, { changes: next });
       return next;
     });
-    return changes ? json({ changes }) : json({ error: "Enter hours, rate, days and at least one task." }, 400);
+    return changes ? json({ changes }) : json({ error: "An estimate needs hours, rate, days and tasks. Sending back needs a note." }, 400);
   }
 
   const comments = await db.runTransaction(async (transaction) => {

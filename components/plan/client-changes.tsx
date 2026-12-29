@@ -13,7 +13,7 @@ export function ClientChanges({ changes, onSend }: { changes: Change[]; onSend: 
     setError("");
     try {
       await onSend(body);
-      setText("");
+      if ((body as { action: string }).action === "request") setText("");
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -30,6 +30,7 @@ export function ClientChanges({ changes, onSend }: { changes: Change[]; onSend: 
           <p className="text-neutral-400">{changeLabels[change.status]}</p>
           {change.hours !== undefined && <p>{change.hours} hours · {changeCost(change)} · {change.days} extra days</p>}
           {change.note && <p className="text-neutral-300">{change.note}</p>}
+          {change.status === "needs_changes" && <Revise change={change} busy={busy} onSend={send} />}
           {change.status === "quoted" && (
             <div className="flex gap-2 pt-1">
               <button type="button" disabled={busy} onClick={() => void send({ action: "approve", changeId: change.id, version: change.version })} className="rounded-lg bg-orange-500 px-4 py-2 font-semibold text-[#111] disabled:opacity-50">Approve change</button>
@@ -42,5 +43,15 @@ export function ClientChanges({ changes, onSend }: { changes: Change[]; onSend: 
       <button type="button" disabled={busy || !text.trim()} onClick={() => void send({ action: "request", text })} className="rounded-lg border border-[#555] px-4 py-2 disabled:opacity-50">Request change</button>
       {error && <p role="alert" className="text-rose-300">{error}</p>}
     </section>
+  );
+}
+
+function Revise({ change, busy, onSend }: { change: Change; busy: boolean; onSend: (body: unknown) => Promise<void> }) {
+  const [text, setText] = useState(change.request);
+  return (
+    <div className="space-y-2 pt-1">
+      <textarea aria-label="Revised request" rows={3} maxLength={1000} value={text} onChange={(e) => setText(e.target.value)} className="w-full rounded-lg border border-[#383838] bg-[#151515] p-3" />
+      <button type="button" disabled={busy || !text.trim()} onClick={() => void onSend({ action: "resubmit", changeId: change.id, text })} className="rounded-lg bg-orange-500 px-4 py-2 font-semibold text-[#111] disabled:opacity-50">Send revised request</button>
+    </div>
   );
 }

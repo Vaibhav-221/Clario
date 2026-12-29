@@ -2,14 +2,33 @@
 
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { changeCost, phaseHours, progressOf, rupees, type Change, type Phase, type Task } from "@/lib/plan-types";
-import { PhasePrompt } from "./phase-prompt";
+import { formatDate, statusLabels, type Change, type Phase } from "@/lib/plan-types";
+import { PhaseEditor } from "./phase-editor";
+import { PlanInsights } from "./plan-insights";
+import { field, Panel } from "./ui";
 import { ProjectPicker, usePlanApi } from "./use-plan";
 
-const field = "rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800";
-
 export function Planner() {
-  return <ProjectPicker title="Project planner">{(id) => <Plan projectId={id} />}</ProjectPicker>;
+  return (
+    <ProjectPicker eyebrow="Delivery" title="Project Planner" description="Draft a plan with AI, refine it, and track it to delivery.">
+      {(id) => <Plan projectId={id} />}
+    </ProjectPicker>
+  );
+}
+
+function download(phases: Phase[]) {
+  const text = phases
+    .map((p) => [
+      `## ${p.title || "Untitled phase"}${p.due ? ` (due ${formatDate(p.due)})` : ""}`,
+      ...p.tasks.map((t) => `- [${t.status === "done" ? "x" : " "}] ${t.title} · ${statusLabels[t.status]}${t.hours ? ` · ${t.hours} h` : ""}`),
+    ].join("\n"))
+    .join("\n\n");
+  const url = URL.createObjectURL(new Blob([text], { type: "text/markdown" }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = "project-plan.md";
+  link.click();
+  URL.revokeObjectURL(url);
 }
 
 function Plan({ projectId }: { projectId: string }) {
@@ -21,87 +40,102 @@ function Plan({ projectId }: { projectId: string }) {
   const [changes, setChanges] = useState<Change[]>([]);
   const [url, setUrl] = useState("");
   const [message, setMessage] = useState("");
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState("");
 
-  useEffect(() => {
+  const load = () => {
     if (!user) return;
     void call("GET")
-      .then((r) => { setPhases(r.phases); setRevision(r.revision); setRate(r.rate); setChanges(r.changes); setDirty(!r.saved); })
+      .then((r) => {
+        setPhases(r.phases);
+        setRevision(r.revision);
+        setRate(r.rate);
+        setChanges(r.changes);
+        setDirty(!r.saved);
+        setMessage("");
+      })
       .catch((e: Error) => setMessage(e.message));
-    // Load once per project and signed-in user.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [projectId, user]);
+  };
+  // Load once per project and signed-in user.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(load, [projectId, user]);
+
+  useEffect(() => {
+    if (!dirty) return;
+    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [dirty]);
 
   if (!phases) return <p className="text-sm text-slate-500">{message || "Loading…"}</p>;
 
   const change = (next: Phase[]) => { setPhases(next); setDirty(true); setMessage(""); };
-  const edit = (id: string, patch: Partial<Phase>) => change(phases.map((p) => (p.id === id ? { ...p, ...patch } : p)));
-  const planned = phases.reduce((sum, p) => sum + phaseHours(p), 0) * rate;
-  const approved = changes.filter((c) => c.status === "approved");
-  const extra = approved.reduce((sum, c) => sum + (c.hours ?? 0) * (c.rate ?? 0), 0);
-  const allTasks = phases.flatMap((p) => p.tasks);
-  const run = async (action: () => Promise<void>) => {
-    setBusy(true);
+  const move = (index: number, step: -1 | 1) => {
+    const next = [...phases];
+    [next[index], next[index + step]] = [next[index + step], next[index]];
+    change(next);
+  };
+  const run = async (name: string, action: () => Promise<void>) => {
+    setBusy(name);
     setMessage("");
-    try { await action(); } catch (e) { setMessage((e as Error).message); } finally { setBusy(false); }
+    try { await action(); } catch (e) { setMessage((e as Error).message); } finally { setBusy(""); }
   };
 
+  const draft = () => {
+    const kept = phases.filter((p) => p.changeId || p.tasks.some((t) => t.status !== "pending"));
+    if (phases.some((p) => p.tasks.length) && !window.confirm("Replace the phases where no work has started with an AI draft?")) return;
+    void run("draft", async () => {
+      const result = await call("POST", { action: "draft" });
+      setPhases([...kept, ...result.phases].slice(0, 20));
+      setDirty(true);
+      setMessage("AI draft ready. Review it, then save.");
+    });
+  };
+
+  const allTasks = phases.flatMap((p) => p.tasks);
+
   return (
-    <div className="space-y-4">
-      <p className="text-sm text-slate-600">Progress: {progressOf(phases)}%</p>
-      <div className="space-y-2 rounded-xl border border-slate-200 bg-white p-4 text-sm text-slate-700">
-        <label className="block">Hourly rate (₹)
-          <input type="number" min="0" value={rate || ""} onChange={(e) => { setRate(Number(e.target.value)); setDirty(true); }} className={`${field} ml-2 w-32`} />
-        </label>
-        <p>Planned work: {rupees(planned)}</p>
-        {approved.map((c) => <p key={c.id} className="break-words">Approved change, {c.request.slice(0, 60)}: {changeCost(c)}</p>)}
-        <p className="font-semibold">Project estimate: {rupees(planned + extra)}</p>
-        <p className="text-xs text-slate-500">An estimate for you to review, not a final charge. Clients see only approved change costs.</p>
-      </div>
-      {phases.map((phase) => (
-        <section key={phase.id} className="space-y-2 rounded-xl border border-slate-200 bg-white p-4">
-          <div className="flex gap-2">
-            <input aria-label="Phase name" value={phase.title} onChange={(e) => edit(phase.id, { title: e.target.value })} className={`${field} flex-1 font-semibold`} />
-            <Button variant="outline" onClick={() => change(phases.filter((p) => p.id !== phase.id))}>Remove phase</Button>
+    <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]">
+      <Panel title="Plan builder" detail="Gemini suggests, you decide. Nothing is shared until you save." action={<Button disabled={Boolean(busy)} onClick={draft}>{busy === "draft" ? "Drafting…" : "Draft with AI"}</Button>}>
+        <div className="space-y-3">
+          <label className="block text-xs font-medium text-slate-600">Hourly rate (₹)
+            <input type="number" min="0" value={rate || ""} onChange={(e) => { setRate(Number(e.target.value)); setDirty(true); }} className={`${field} mt-1`} />
+          </label>
+          <fieldset disabled={busy === "draft" || busy === "save"} className="space-y-3">
+            {phases.map((phase, index) => (
+              <PhaseEditor
+                key={phase.id}
+                phase={phase}
+                index={index}
+                total={phases.length}
+                allTasks={allTasks}
+                rate={rate}
+                dirty={dirty}
+                onChange={(next) => change(phases.map((p) => (p.id === next.id ? next : p)))}
+                onRemove={() => { if (window.confirm("Remove this phase and its tasks?")) change(phases.filter((p) => p.id !== phase.id)); }}
+                onMove={(step) => move(index, step)}
+                generatePrompt={async () => (await call("POST", { action: "prompt", phaseId: phase.id })).prompt}
+              />
+            ))}
+          </fieldset>
+          <div className="flex flex-wrap gap-2">
+            <Button variant="outline" disabled={phases.length >= 20} onClick={() => change([...phases, { id: crypto.randomUUID(), title: "", tasks: [] }])}>Add phase</Button>
+            <Button disabled={Boolean(busy) || !dirty} onClick={() => void run("save", async () => {
+              const r = await call("PUT", { phases, revision, rate });
+              setPhases(r.phases); setRevision(r.revision); setDirty(false); setMessage("Plan saved.");
+            })}>{busy === "save" ? "Saving…" : "Save plan"}</Button>
+            <Button variant="outline" disabled={Boolean(busy)} onClick={() => { if (!dirty || window.confirm("Discard unsaved edits and reload?")) load(); }}>Reload</Button>
+            <Button variant="outline" disabled={Boolean(busy) || dirty} onClick={() => void run("link", async () => {
+              setUrl((await call("POST", { action: "link" })).url);
+              setMessage("Send this link to your client. Older progress links no longer work.");
+            })}>New client progress link</Button>
+            <Button variant="outline" onClick={() => download(phases)}>Export plan</Button>
           </div>
-          {phase.acknowledged && <p className="text-xs text-emerald-700">Acknowledged by the client</p>}
-          {!phase.changeId && <p className="text-xs text-slate-500">{phaseHours(phase)} hours · {rupees(phaseHours(phase) * rate)}</p>}
-          {phase.tasks.map((task) => {
-            const update = (patch: Partial<Task>) => edit(phase.id, { tasks: phase.tasks.map((t) => (t.id === task.id ? { ...t, ...patch } : t)) });
-            return (
-              <div key={task.id} className="flex flex-wrap gap-2">
-                <input aria-label="Task" value={task.title} onChange={(e) => update({ title: e.target.value })} className={`${field} min-w-0 flex-1`} />
-                {!phase.changeId && <input aria-label="Estimated hours" type="number" min="0" placeholder="Hours" value={task.hours ?? ""} onChange={(e) => update({ hours: e.target.value ? Number(e.target.value) : undefined })} className={`${field} w-24`} />}
-                <select aria-label="Depends on" value={task.after ?? ""} onChange={(e) => update({ after: e.target.value || undefined })} className={`${field} max-w-44`}>
-                  <option value="">No dependency</option>
-                  {allTasks.filter((t) => t.id !== task.id).map((t) => <option key={t.id} value={t.id}>After: {t.title || "Untitled task"}</option>)}
-                </select>
-                <select aria-label="Task status" value={task.status} onChange={(e) => update({ status: e.target.value as Task["status"] })} className={field}>
-                  <option value="pending">Pending</option>
-                  <option value="in_progress">In progress</option>
-                  <option value="done">Completed</option>
-                </select>
-                <Button variant="outline" aria-label="Remove task" onClick={() => edit(phase.id, { tasks: phase.tasks.filter((t) => t.id !== task.id) })}>×</Button>
-              </div>
-            );
-          })}
-          <Button variant="outline" onClick={() => edit(phase.id, { tasks: [...phase.tasks, { id: crypto.randomUUID(), title: "", status: "pending" }] })}>Add task</Button>
-          <PhasePrompt disabled={dirty} generate={async () => (await call("POST", { action: "prompt", phaseId: phase.id })).prompt} />
-        </section>
-      ))}
-      <div className="flex flex-wrap gap-2">
-        <Button variant="outline" onClick={() => change([...phases, { id: crypto.randomUUID(), title: "", tasks: [] }])}>Add phase</Button>
-        <Button disabled={busy || !dirty} onClick={() => void run(async () => {
-          const r = await call("PUT", { phases, revision, rate });
-          setPhases(r.phases); setRevision(r.revision); setDirty(false); setMessage("Plan saved.");
-        })}>Save plan</Button>
-        <Button variant="outline" disabled={busy || dirty} onClick={() => void run(async () => {
-          setUrl((await call("POST", { action: "link" })).url);
-          setMessage("Send this link to your client. Older progress links no longer work.");
-        })}>New client progress link</Button>
-      </div>
-      {message && <p role="status" className="text-sm text-slate-600">{message}</p>}
-      {url && <input readOnly aria-label="Client progress link" value={url} onFocus={(e) => e.target.select()} className={`${field} w-full`} />}
+          {dirty && <p className="text-xs text-slate-500">You have unsaved changes.</p>}
+          {message && <p role="status" className="text-sm text-slate-600">{message}</p>}
+          {url && <input readOnly aria-label="Client progress link" value={url} onFocus={(e) => e.target.select()} className={field} />}
+        </div>
+      </Panel>
+      <PlanInsights phases={phases} changes={changes} rate={rate} />
     </div>
   );
 }

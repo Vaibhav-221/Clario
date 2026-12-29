@@ -10,11 +10,10 @@ type Send = (body: Record<string, unknown>) => Promise<void>;
 
 export function DeveloperChanges({ changes, onSend }: { changes: Change[]; onSend: Send }) {
   return (
-    <section className="space-y-3">
-      <h2 className="text-lg font-semibold">Scope change requests</h2>
-      {!changes.length && <p className="text-sm text-slate-500">No requests yet.</p>}
+    <div className="space-y-3">
+      {!changes.length && <p className="text-sm text-slate-500">No requests to show.</p>}
       {changes.map((change) => <ChangeCard key={change.id} change={change} onSend={onSend} />)}
-    </section>
+    </div>
   );
 }
 
@@ -26,9 +25,9 @@ function ChangeCard({ change, onSend }: { change: Change; onSend: Send }) {
   const [note, setNote] = useState(change.note ?? "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const open = change.status === "requested" || change.status === "quoted";
+  const open = change.status === "requested" || change.status === "quoted" || change.status === "needs_changes";
 
-  const send = async (action: "quote" | "decline") => {
+  const send = async (action: "quote" | "decline" | "revise") => {
     setBusy(true);
     setError("");
     try {
@@ -41,7 +40,7 @@ function ChangeCard({ change, onSend }: { change: Change; onSend: Send }) {
   };
 
   return (
-    <article className="space-y-2 rounded-xl border border-slate-200 bg-white p-4 text-sm">
+    <article className="space-y-2 rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm">
       <p className="whitespace-pre-wrap break-words font-medium">{change.request}</p>
       <p className="text-slate-500">{changeLabels[change.status]}</p>
       {change.hours !== undefined && <p className="text-slate-600">{change.hours} hours · {changeCost(change)} · {change.days} extra days</p>}
@@ -56,6 +55,7 @@ function ChangeCard({ change, onSend }: { change: Change; onSend: Send }) {
           <label className="block">Note to client<input value={note} maxLength={1000} onChange={(e) => setNote(e.target.value)} className={field} /></label>
           <div className="flex gap-2">
             <Button disabled={busy} onClick={() => void send("quote")}>Send estimate</Button>
+            <Button variant="outline" disabled={busy || !note.trim()} onClick={() => void send("revise")}>Needs changes</Button>
             <Button variant="outline" disabled={busy} onClick={() => void send("decline")}>Decline</Button>
           </div>
         </>

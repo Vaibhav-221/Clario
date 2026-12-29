@@ -12,6 +12,7 @@ export function cleanPhases(value: unknown): Phase[] {
     id: id(phase?.id),
     title: text(phase?.title, 120) || "Untitled phase",
     ...(phase?.changeId ? { changeId: id(phase.changeId) } : {}),
+    ...(/^\d{4}-\d{2}-\d{2}$/.test(String(phase?.due)) ? { due: String(phase.due) } : {}),
     tasks: (Array.isArray(phase?.tasks) ? phase.tasks : []).slice(0, 40).map((task: Record<string, unknown>) => ({
       id: id(task?.id),
       title: text(task?.title, 200) || "Untitled task",
