@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { progressOf, type Phase, type Task } from "@/lib/plan-types";
+import { PhasePrompt } from "./phase-prompt";
 import { ProjectPicker, usePlanApi } from "./use-plan";
 
 const field = "rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800";
@@ -64,6 +65,7 @@ function Plan({ projectId }: { projectId: string }) {
             );
           })}
           <Button variant="outline" onClick={() => edit(phase.id, { tasks: [...phase.tasks, { id: crypto.randomUUID(), title: "", status: "pending" }] })}>Add task</Button>
+          <PhasePrompt disabled={dirty} generate={async () => (await call("POST", { action: "prompt", phaseId: phase.id })).prompt} />
         </section>
       ))}
       <div className="flex flex-wrap gap-2">

@@ -3,9 +3,13 @@ import { Timestamp } from "firebase-admin/firestore";
 import { CLIENT_LINK_TTL_MS, createClientToken, hashClientToken, readJsonBody } from "@/lib/client-requirements";
 import { getAdminFirestore, isFirebaseAdminConfigured, verifyFirebaseIdToken } from "@/lib/firebase/admin";
 import { answerChange } from "@/lib/changes";
+import { generateCodingPrompt } from "@/lib/gemini/prompt";
 import { cleanPhases, newComment } from "@/lib/plan";
 import { isComplete, progressOf, type Phase } from "@/lib/plan-types";
 import { json } from "@/lib/proposal";
+import { createRateLimiter } from "@/lib/rate-limit";
+
+const isPromptLimited = createRateLimiter(5);
 
 type Context = { params: Promise<{ projectId: string }> };
 
@@ -93,6 +97,25 @@ export async function POST(request: Request, context: Context) {
     const token = createClientToken();
     await ref.update({ tokenHash: hashClientToken(token), expiresAt: Timestamp.fromMillis(Date.now() + CLIENT_LINK_TTL_MS) });
     return json({ url: `${new URL(request.url).origin}/client/progress/${token}` });
+  }
+
+  if (body?.action === "prompt") {
+    if (isPromptLimited(access.uid)) return json({ error: "Wait a minute before generating more prompts." }, 429);
+    const phase = ((await ref.get()).data()?.phases as Phase[] | undefined)?.find((p) => p.id === body.phaseId);
+    if (!phase) return json({ error: "Save the plan first." }, 409);
+    try {
+      const prompt = await generateCodingPrompt({
+        project: String(access.project.name ?? "Project"),
+        scope: String(access.proposal.content?.scope ?? ""),
+        exclusions: String(access.proposal.content?.exclusions ?? ""),
+        phase: phase.title,
+        tasks: phase.tasks.map((task) => task.title),
+      });
+      return json({ prompt });
+    } catch (error) {
+      console.error("Prompt generation failed", error instanceof Error ? error.name : "unknown error");
+      return json({ error: "Clario couldn’t generate a prompt right now. Please try again." }, 503);
+    }
   }
 
   if (body?.action === "quote" || body?.action === "decline") {
