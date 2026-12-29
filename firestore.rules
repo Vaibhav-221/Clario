@@ -128,5 +128,9 @@ service cloud.firestore {
     match /clientResponses/{responseId} {
       allow read, write: if false;
     }
+
+    match /proposalAccess/{tokenHash} {
+      allow read, write: if false;
+    }
   }
 }
