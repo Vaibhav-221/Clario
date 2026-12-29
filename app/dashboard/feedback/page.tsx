@@ -1,5 +1,5 @@
-import { DashboardFeedbackPage } from "@/components/clario/dashboard-route-pages";
+import { Feedback } from "@/components/plan/feedback";
 
 export default function FeedbackPage() {
-  return <DashboardFeedbackPage />;
+  return <Feedback />;
 }
