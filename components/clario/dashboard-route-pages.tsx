@@ -6,12 +6,12 @@ import {
   HelpPage,
   PlannerPage,
   ProjectsPage,
-  ProposalsPage,
   SettingsPage,
 } from "./secondary-pages";
 import { useAuth } from "@/components/auth/auth-provider";
 import { Overview } from "./overview";
 import { useDashboardState } from "./workspace";
+import { ProposalWorkspace } from "./proposal-workspace";
 
 export function DashboardOverviewPage() {
   const { projects, projectsLoading, onCreateProject, onNavigate } = useDashboardState();
@@ -48,7 +48,8 @@ export function DashboardAnalyzerPage() {
 }
 
 export function DashboardProposalsPage() {
-  return <ProposalsPage />;
+  const { projects, onCreateProject } = useDashboardState();
+  return <ProposalWorkspace projects={projects} onCreateProject={onCreateProject} />;
 }
 
 export function DashboardPlannerPage() {
