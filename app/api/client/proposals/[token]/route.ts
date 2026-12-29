@@ -101,6 +101,10 @@ export async function POST(request: Request, { params }: { params: Promise<{ tok
         updatedAt: now,
       });
       transaction.update(review.accessRef, { reviewedAt: now });
+      transaction.update(review.db.collection("projects").doc(String(review.accessData.projectId)), {
+        status: decision === "approve" ? "In Progress" : "Planning",
+        updatedAt: now,
+      });
     });
     return NextResponse.json({ status: decision === "approve" ? "approved" : "changes_requested" }, { headers: noStore });
   } catch (error) {

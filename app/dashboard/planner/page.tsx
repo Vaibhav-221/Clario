@@ -1,5 +1,5 @@
-import { DashboardPlannerPage } from "@/components/clario/dashboard-route-pages";
+import { Planner } from "@/components/plan/planner";
 
 export default function PlannerPage() {
-  return <DashboardPlannerPage />;
+  return <Planner />;
 }
