@@ -1,4 +1,6 @@
 import type { ReactNode } from "react";
+import Link from "next/link";
+import { LockKeyhole } from "lucide-react";
 
 export const field = "w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 outline-none";
 
@@ -15,6 +17,16 @@ export function Panel({ title, detail, action, children }: { title: string; deta
       {children}
     </section>
   );
+}
+
+export function ApprovalGate({ projectId, feedback = false }: { projectId: string; feedback?: boolean }) {
+  return <section className="rounded-2xl border border-orange-200 bg-gradient-to-br from-orange-50 via-white to-white p-6 shadow-sm sm:p-8">
+    <div className="flex size-11 items-center justify-center rounded-xl bg-orange-100 text-orange-700"><LockKeyhole className="size-5"/></div>
+    <p className="mt-5 text-[10px] font-semibold uppercase tracking-[0.14em] text-orange-700">Proposal approval required</p>
+    <h2 className="mt-1 text-xl font-semibold text-slate-900">{feedback ? "Client feedback opens after approval" : "Turn the approved scope into a plan"}</h2>
+    <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-600">{feedback ? "The client feedback workspace becomes available once the client approves this project’s proposal and a plan is ready." : "Once the client approves the proposal, Clario can break its agreed scope and deliverables into ordered phases and practical tasks."}</p>
+    <Link href={`/dashboard/proposals?projectId=${encodeURIComponent(projectId)}`} className="mt-5 inline-flex h-9 items-center justify-center rounded-lg bg-orange-500 px-4 text-sm font-semibold text-[#111] transition hover:bg-orange-400">Review proposal</Link>
+  </section>;
 }
 
 export function Stat({ label, value, hint }: { label: string; value: string | number; hint?: string }) {

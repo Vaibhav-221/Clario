@@ -42,9 +42,10 @@ export function ClientProgress({ token }: { token: string }) {
   const returned = view.changes.filter((c) => c.status === "needs_changes").length;
   const toAcknowledge = view.phases.filter((p) => isComplete(p) && !p.acknowledged).length;
   const tasks = view.phases.flatMap((p) => p.tasks);
+  const completedTaskCount = view.phases.reduce((sum, phase) => sum + (isComplete(phase) ? phase.tasks.length : phase.tasks.filter((task) => task.status === "done").length), 0);
   const stats = [
     ["Milestones", `${view.phases.filter(isComplete).length} of ${view.phases.length}`],
-    ["Tasks", `${tasks.filter((t) => t.status === "done").length} of ${tasks.length}`],
+    ["Tasks", `${completedTaskCount} of ${tasks.length}`],
     ["Expected delivery", view.deadline ? formatDate(view.deadline) : "Not set"],
   ];
 
@@ -93,8 +94,8 @@ export function ClientProgress({ token }: { token: string }) {
               <ul className="mt-2 space-y-1 text-sm text-neutral-300">
                 {phase.tasks.map((t) => (
                   <li key={t.id} className="flex justify-between gap-3">
-                    <span>{t.status === "done" ? "✓" : "○"} {t.title}</span>
-                    <span className="shrink-0 text-neutral-500">{statusLabels[t.status]}</span>
+                    <span>{phase.completed || t.status === "done" ? "✓" : "○"} {t.title}</span>
+                    <span className="shrink-0 text-neutral-500">{phase.completed ? "Completed" : statusLabels[t.status]}</span>
                   </li>
                 ))}
               </ul>

@@ -1,4 +1,4 @@
-export type Task = { id: string; title: string; status: "pending" | "in_progress" | "done"; hours?: number; after?: string };
+export type Task = { id: string; title: string; status: "pending" | "in_progress" | "done" };
 export type Phase = { id: string; title: string; tasks: Task[]; completed?: boolean; acknowledged?: boolean; changeId?: string; due?: string };
 export type Comment = { id: string; phaseId: string; from: "client" | "developer"; text: string; at: number };
 
@@ -28,7 +28,6 @@ export const statusLabels: Record<Task["status"], string> = { pending: "Pending"
 export const changeCost = (change: Change) => rupees((change.hours ?? 0) * (change.rate ?? 0));
 
 export const isComplete = (phase: Phase) => phase.completed ?? (phase.tasks.length > 0 && phase.tasks.every((t) => t.status === "done"));
-export const phaseHours = (phase: Phase) => (phase.changeId ? 0 : phase.tasks.reduce((sum, t) => sum + (t.hours ?? 0), 0));
 export const rupees = (amount: number) => `₹${Math.round(amount).toLocaleString("en-IN")}`;
 export const phaseState = (phase: Phase) =>
   isComplete(phase) ? "done" : phase.tasks.some((t) => t.status !== "pending") ? "active" : "upcoming";
@@ -46,20 +45,4 @@ export function addDays(date: string, days: number): string {
 export function progressOf(phases: Phase[]) {
   const done = phases.flatMap((p) => (p.tasks.length ? p.tasks.map((t) => p.completed === true || (p.completed === undefined && t.status === "done")) : [p.completed === true]));
   return done.length ? Math.floor((done.filter(Boolean).length / done.length) * 100) : 0;
-}
-
-export function dependencyProblem(phases: Phase[]): string | null {
-  const tasks = new Map(phases.flatMap((p) => p.tasks).map((t) => [t.id, t]));
-  for (const task of tasks.values()) {
-    const seen = new Set([task.id]);
-    for (let next = task.after; next; next = tasks.get(next)?.after) {
-      if (seen.has(next)) return `"${task.title}" depends on itself through other tasks.`;
-      seen.add(next);
-    }
-    const before = task.after ? tasks.get(task.after) : undefined;
-    if (before && task.status !== "pending" && before.status !== "done") {
-      return `Complete "${before.title}" before starting "${task.title}".`;
-    }
-  }
-  return null;
 }

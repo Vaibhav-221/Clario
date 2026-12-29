@@ -39,7 +39,11 @@ export function usePlanApi(projectId: string) {
       cache: "no-store",
     });
     const result = await response.json();
-    if (!response.ok) throw new Error(result.error);
+    if (!response.ok) {
+      const error = new Error(result.error || "Could not load this project plan.") as Error & { status: number };
+      error.status = response.status;
+      throw error;
+    }
     return result;
   };
   return { user, call };

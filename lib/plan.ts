@@ -18,14 +18,8 @@ export function cleanPhases(value: unknown): Phase[] {
       id: id(task?.id),
       title: text(task?.title, 200) || "Untitled task",
       status: task?.status === "done" || task?.status === "in_progress" ? task.status : "pending",
-      ...(Number(task?.hours) > 0 ? { hours: Math.min(Number(task.hours), 10_000) } : {}),
-      ...(typeof task?.after === "string" && task.after ? { after: id(task.after) } : {}),
     })),
   }));
-  const known = new Set(phases.flatMap((p) => p.tasks.map((t) => t.id)));
-  for (const task of phases.flatMap((p) => p.tasks)) {
-    if (task.after && !known.has(task.after)) delete task.after;
-  }
   return phases;
 }
 

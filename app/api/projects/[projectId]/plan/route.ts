@@ -1,4 +1,3 @@
-import { randomUUID } from "node:crypto";
 import { Timestamp } from "firebase-admin/firestore";
 import { CLIENT_LINK_TTL_MS, createClientToken, hashClientToken, readJsonBody } from "@/lib/client-requirements";
 import { getAdminFirestore, isFirebaseAdminConfigured, verifyFirebaseIdToken } from "@/lib/firebase/admin";
@@ -7,7 +6,7 @@ import { answerChange } from "@/lib/changes";
 import { aiErrorMessage } from "@/lib/gemini/errors";
 import { draftPlan } from "@/lib/gemini/plan-draft";
 import { cleanPhases, newComment } from "@/lib/plan";
-import { dependencyProblem, isComplete, progressOf, type Phase } from "@/lib/plan-types";
+import { isComplete, progressOf, type Phase } from "@/lib/plan-types";
 import { json } from "@/lib/http";
 import { createRateLimiter } from "@/lib/rate-limit";
 import { consumeAiCredit } from "@/lib/usage";
@@ -41,26 +40,17 @@ export async function GET(request: Request, context: Context) {
   const access = await load(request, context);
   if (access instanceof Response) return access;
   const saved = (await access.ref.get()).data();
-  if (saved) return json({ phases: saved.phases, comments: saved.comments ?? [], changes: saved.changes ?? [], rate: saved.rate ?? 0, revision: saved.revision ?? 0, saved: true });
-  const phases: Phase[] = String(access.proposal.phases)
-    .split("\n")
-    .map((line) => line.replace(/^\s*(?:(?:[-*•]|\d{1,2}[.)](?!\d))\s*)+/, "").trim())
-    .filter(Boolean)
-    .slice(0, 20)
-    .map((title) => ({ id: randomUUID(), title, tasks: [] }));
-  return json({ phases, comments: [], changes: [], rate: 0, revision: 0, saved: false });
+  if (saved) return json({ phases: saved.phases, comments: saved.comments ?? [], changes: saved.changes ?? [], revision: saved.revision ?? 0, saved: true });
+  return json({ phases: [], comments: [], changes: [], revision: 0, saved: false });
 }
 
 export async function PUT(request: Request, context: Context) {
   const access = await load(request, context);
   if (access instanceof Response) return access;
   const { db, ref, projectRef, project, uid, projectId } = access;
-  const body = (await readJsonBody(request, 262_144)) as { phases?: unknown; revision?: unknown; rate?: unknown } | null;
+  const body = (await readJsonBody(request, 262_144)) as { phases?: unknown; revision?: unknown } | null;
   const phases = cleanPhases(body?.phases);
   if (!phases.length) return json({ error: "Add at least one phase." }, 400);
-  const problem = dependencyProblem(phases);
-  if (problem) return json({ error: problem }, 400);
-  const rate = Math.min(Math.max(Number(body?.rate) || 0, 0), 1_000_000);
 
   const result = await db.runTransaction(async (transaction) => {
     const current = (await transaction.get(ref)).data();
@@ -82,7 +72,6 @@ export async function PUT(request: Request, context: Context) {
         phases: next,
         comments: current?.comments ?? [],
         revision: revision + 1,
-        rate,
         updatedAt: Timestamp.now(),
       },
       { merge: true },
