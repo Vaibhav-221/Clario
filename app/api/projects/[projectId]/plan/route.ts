@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { Timestamp } from "firebase-admin/firestore";
 import { CLIENT_LINK_TTL_MS, createClientToken, hashClientToken, readJsonBody } from "@/lib/client-requirements";
 import { getAdminFirestore, isFirebaseAdminConfigured, verifyFirebaseIdToken } from "@/lib/firebase/admin";
+import { answerChange } from "@/lib/changes";
 import { cleanPhases, newComment } from "@/lib/plan";
 import { isComplete, progressOf, type Phase } from "@/lib/plan-types";
 import { json } from "@/lib/proposal";
@@ -33,27 +34,28 @@ export async function GET(request: Request, context: Context) {
   const access = await load(request, context);
   if (access instanceof Response) return access;
   const saved = (await access.ref.get()).data();
-  if (saved) return json({ phases: saved.phases, comments: saved.comments ?? [], saved: true });
+  if (saved) return json({ phases: saved.phases, comments: saved.comments ?? [], changes: saved.changes ?? [], revision: saved.revision ?? 0, saved: true });
   const phases: Phase[] = String(access.proposal.content?.phases ?? "")
     .split("\n")
     .map((line) => line.replace(/^\s*(?:(?:[-*•]|\d{1,2}[.)](?!\d))\s*)+/, "").trim())
     .filter(Boolean)
     .slice(0, 20)
     .map((title) => ({ id: randomUUID(), title, tasks: [] }));
-  return json({ phases, comments: [], saved: false });
+  return json({ phases, comments: [], changes: [], revision: 0, saved: false });
 }
 
 export async function PUT(request: Request, context: Context) {
   const access = await load(request, context);
   if (access instanceof Response) return access;
   const { db, ref, projectRef, project, uid, projectId } = access;
-  const body = (await readJsonBody(request, 262_144)) as { phases?: unknown } | null;
+  const body = (await readJsonBody(request, 262_144)) as { phases?: unknown; revision?: unknown } | null;
   const phases = cleanPhases(body?.phases);
   if (!phases.length) return json({ error: "Add at least one phase." }, 400);
 
   const result = await db.runTransaction(async (transaction) => {
     const current = (await transaction.get(ref)).data();
-    // Keep the client's acknowledgement only while that phase stays complete.
+    const revision: number = current?.revision ?? 0;
+    if (body?.revision !== revision) return null;
     const next = phases.map((phase) => {
       const before = (current?.phases as Phase[] | undefined)?.find((p) => p.id === phase.id);
       const unchanged = phase.tasks.every((task) => before?.tasks.some((old) => old.id === task.id));
@@ -69,28 +71,38 @@ export async function PUT(request: Request, context: Context) {
         clientName: String(project.client ?? "Client"),
         phases: next,
         comments: current?.comments ?? [],
+        revision: revision + 1,
         updatedAt: Timestamp.now(),
       },
       { merge: true },
     );
     transaction.update(projectRef, { progress, status: progress === 100 ? "Completed" : "In Progress", updatedAt: Timestamp.now() });
-    return next;
+    return { phases: next, revision: revision + 1 };
   });
-  return json({ phases: result });
+  return result ? json(result) : json({ error: "The plan changed elsewhere. Reload the page, then edit again." }, 409);
 }
 
-// { action: "link" } or { action: "comment", phaseId, text }
 export async function POST(request: Request, context: Context) {
   const access = await load(request, context);
   if (access instanceof Response) return access;
   const { db, ref } = access;
-  const body = (await readJsonBody(request, 8_192)) as { action?: unknown; phaseId?: unknown; text?: unknown } | null;
+  const body = (await readJsonBody(request, 65_536)) as { action?: unknown; phaseId?: unknown; text?: unknown } & Record<string, unknown> | null;
 
   if (body?.action === "link") {
     if (!(await ref.get()).exists) return json({ error: "Save the plan first." }, 409);
     const token = createClientToken();
     await ref.update({ tokenHash: hashClientToken(token), expiresAt: Timestamp.fromMillis(Date.now() + CLIENT_LINK_TTL_MS) });
     return json({ url: `${new URL(request.url).origin}/client/progress/${token}` });
+  }
+
+  if (body?.action === "quote" || body?.action === "decline") {
+    const changes = await db.runTransaction(async (transaction) => {
+      const current = (await transaction.get(ref)).data();
+      const next = current && answerChange(current.changes ?? [], body);
+      if (next) transaction.update(ref, { changes: next });
+      return next;
+    });
+    return changes ? json({ changes }) : json({ error: "Enter hours, rate, days and at least one task." }, 400);
   }
 
   const comments = await db.runTransaction(async (transaction) => {

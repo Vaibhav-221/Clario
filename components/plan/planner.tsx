@@ -15,6 +15,7 @@ function Plan({ projectId }: { projectId: string }) {
   const { user, call } = usePlanApi(projectId);
   const [phases, setPhases] = useState<Phase[] | null>(null);
   const [dirty, setDirty] = useState(false);
+  const [revision, setRevision] = useState(0);
   const [url, setUrl] = useState("");
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
@@ -22,7 +23,7 @@ function Plan({ projectId }: { projectId: string }) {
   useEffect(() => {
     if (!user) return;
     void call("GET")
-      .then((r) => { setPhases(r.phases); setDirty(!r.saved); })
+      .then((r) => { setPhases(r.phases); setRevision(r.revision); setDirty(!r.saved); })
       .catch((e: Error) => setMessage(e.message));
     // Load once per project and signed-in user.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -68,8 +69,8 @@ function Plan({ projectId }: { projectId: string }) {
       <div className="flex flex-wrap gap-2">
         <Button variant="outline" onClick={() => change([...phases, { id: crypto.randomUUID(), title: "", tasks: [] }])}>Add phase</Button>
         <Button disabled={busy || !dirty} onClick={() => void run(async () => {
-          const r = await call("PUT", { phases });
-          setPhases(r.phases); setDirty(false); setMessage("Plan saved.");
+          const r = await call("PUT", { phases, revision });
+          setPhases(r.phases); setRevision(r.revision); setDirty(false); setMessage("Plan saved.");
         })}>Save plan</Button>
         <Button variant="outline" disabled={busy || dirty} onClick={() => void run(async () => {
           setUrl((await call("POST", { action: "link" })).url);

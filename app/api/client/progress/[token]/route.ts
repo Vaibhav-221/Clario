@@ -1,5 +1,7 @@
+import { Timestamp } from "firebase-admin/firestore";
 import { hashClientToken, isClientToken, readJsonBody } from "@/lib/client-requirements";
 import { getAdminFirestore, isFirebaseAdminConfigured } from "@/lib/firebase/admin";
+import { decideChange, requestChange } from "@/lib/changes";
 import { newComment } from "@/lib/plan";
 import { isComplete, progressOf, type Phase } from "@/lib/plan-types";
 import { json } from "@/lib/proposal";
@@ -22,6 +24,7 @@ const view = (data: FirebaseFirestore.DocumentData) => ({
   clientName: data.clientName,
   phases: data.phases,
   comments: data.comments ?? [],
+  changes: data.changes ?? [],
   progress: progressOf(data.phases),
 });
 
@@ -30,9 +33,8 @@ export async function GET(_request: Request, context: Context) {
   return access ? json(view(access.data)) : unavailable();
 }
 
-// { action: "ack", phaseId } or { action: "comment", phaseId, text }
 export async function POST(request: Request, context: Context) {
-  const body = (await readJsonBody(request, 8_192)) as { action?: unknown; phaseId?: unknown; text?: unknown } | null;
+  const body = (await readJsonBody(request, 8_192)) as { action?: unknown; phaseId?: unknown; text?: unknown; changeId?: unknown; version?: unknown } | null;
   const access = await load(context);
   if (!access) return unavailable();
 
@@ -46,11 +48,30 @@ export async function POST(request: Request, context: Context) {
       transaction.update(access.ref, { phases });
       return view({ ...current, phases });
     }
+    if (body?.action === "request") {
+      const changes = requestChange(current.changes ?? [], body.text);
+      if (!changes) return null;
+      transaction.update(access.ref, { changes });
+      return view({ ...current, changes });
+    }
+    if (body?.action === "approve" || body?.action === "reject") {
+      const decided = decideChange(current.changes ?? [], current.phases, body.changeId, body.version, body.action === "approve");
+      if (!decided) return null;
+      transaction.update(access.ref, { ...decided, revision: (current.revision ?? 0) + 1 });
+      if (body.action === "approve") {
+        transaction.update(access.db.collection("projects").doc(current.projectId), {
+          progress: progressOf(decided.phases),
+          status: "In Progress",
+          updatedAt: Timestamp.now(),
+        });
+      }
+      return view({ ...current, ...decided });
+    }
     const comment = newComment(current.phases, body?.phaseId, body?.text, "client");
     if (!comment || (current.comments?.length ?? 0) >= 200) return null;
     const comments = [...(current.comments ?? []), comment];
     transaction.update(access.ref, { comments });
     return view({ ...current, comments });
   });
-  return result ? json(result) : json({ error: "That could not be saved." }, 400);
+  return result ? json(result) : json({ error: "That could not be saved. Reload the page and try again." }, 400);
 }

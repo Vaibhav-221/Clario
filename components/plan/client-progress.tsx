@@ -1,10 +1,11 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { isComplete, type Comment, type Phase } from "@/lib/plan-types";
+import { isComplete, type Change, type Comment, type Phase } from "@/lib/plan-types";
+import { ClientChanges } from "./client-changes";
 import { Thread } from "./thread";
 
-type View = { projectName: string; clientName: string; phases: Phase[]; comments: Comment[]; progress: number };
+type View = { projectName: string; clientName: string; phases: Phase[]; comments: Comment[]; changes: Change[]; progress: number };
 const statusText = { pending: "Pending", in_progress: "In progress", done: "Completed" };
 
 export function ClientProgress({ token }: { token: string }) {
@@ -54,6 +55,7 @@ export function ClientProgress({ token }: { token: string }) {
                 />
               </section>
             ))}
+            <ClientChanges changes={view.changes} onSend={act} />
           </>
         )}
       </div>
