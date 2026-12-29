@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAuth } from "@/components/auth/auth-provider";
 import { Button } from "@/components/ui/button";
-import { Check, CircleAlert, ClipboardList, Copy, FileText, LoaderCircle, Plus, RefreshCw, Send, Sparkles, WandSparkles } from "lucide-react";
+import { Check, CheckCircle2, CircleAlert, ClipboardList, Clock3, Copy, FileText, LoaderCircle, Plus, RefreshCw, Send, Sparkles, WandSparkles } from "lucide-react";
 import type { Project } from "./types";
 import type { ClientClarificationResponse, ProposalDraft, SavedProposal } from "@/lib/proposals/types";
 
@@ -23,6 +23,14 @@ function statusLabel(status: SavedProposal["status"]) {
   if (status === "changes_requested") return "Changes requested";
   if (status === "shared") return "Awaiting client";
   return "Draft";
+}
+
+function proposalStatusDetails(status: SavedProposal["status"] | null) {
+  if (status === "approved") return { title: "Approved by client", detail: "The client accepted this proposal.", icon: CheckCircle2, style: "border-emerald-200 bg-emerald-50 text-emerald-800" };
+  if (status === "changes_requested") return { title: "Changes requested", detail: "Client feedback is ready. Revise this version and share the next one for review.", icon: CircleAlert, style: "border-orange-200 bg-orange-50 text-orange-800" };
+  if (status === "shared") return { title: "Awaiting client review", detail: "This proposal is with the client. Their decision will appear here automatically.", icon: Clock3, style: "border-amber-200 bg-amber-50 text-amber-800" };
+  if (status === "draft") return { title: "Draft in progress", detail: "Review the proposal, then share it when it is ready for the client.", icon: FileText, style: "border-slate-200 bg-slate-50 text-slate-700" };
+  return { title: "No proposal yet", detail: "Draft a proposal from the project brief and clarification answers.", icon: FileText, style: "border-slate-200 bg-slate-50 text-slate-700" };
 }
 
 function proposalPayload(proposal: ProposalDraft) {
@@ -123,6 +131,7 @@ export function ProposalWorkspace({ projects, onCreateProject }: { projects: Pro
         method: "POST",
         headers: { Authorization: `Bearer ${idToken}`, "Content-Type": "application/json" },
         body: JSON.stringify({ brief, includeClientAnswers, revisionProposalId }),
+        signal: AbortSignal.timeout(80_000),
       });
       const result: unknown = await response.json();
       if (!response.ok) {
@@ -231,6 +240,8 @@ export function ProposalWorkspace({ projects, onCreateProject }: { projects: Pro
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"><div className="flex items-center gap-3"><span className="flex size-9 items-center justify-center rounded-lg bg-orange-50 text-orange-600"><WandSparkles className="size-[17px]" /></span><div><h2 className="text-sm font-semibold text-slate-900">Proposal draft</h2><p className="mt-0.5 text-[11px] text-slate-500">Scope, deliverables, timeline, cost, and assumptions.</p></div></div>
               {previousFeedbackProposal && <Button onClick={() => void generate(previousFeedbackProposal.id)} disabled={generating || loadingProject || !brief.trim()} className="h-9 gap-2 px-3 text-[11px]">{generating ? <LoaderCircle className="size-3.5 animate-spin" /> : <RefreshCw className="size-3.5" />}Revise with feedback</Button>}
             </div>
+
+            {(() => { const status = proposalStatusDetails(activeProposal?.status ?? null); const StatusIcon = status.icon; return <div className={`mt-4 flex items-start gap-3 rounded-xl border px-3.5 py-3 ${status.style}`} role="status"><StatusIcon className="mt-0.5 size-4 shrink-0" /><div className="min-w-0"><p className="text-xs font-semibold">{status.title}{activeProposal ? ` · v${activeProposal.version}` : ""}</p><p className="mt-1 text-[10px] leading-4 opacity-80">{status.detail}</p></div></div>; })()}
 
             {loadingProject ? <div className="flex min-h-64 items-center justify-center gap-2 text-xs text-slate-500"><LoaderCircle className="size-4 animate-spin" />Loading project context…</div> : <>
               {currentDraft?.feedback && <div className="mt-4 rounded-lg border border-orange-200 bg-orange-50 p-3"><p className="text-[10px] font-semibold uppercase tracking-wider text-orange-700">Client feedback to address</p><p className="mt-1 whitespace-pre-wrap text-xs leading-5 text-slate-700">{currentDraft.feedback}</p></div>}

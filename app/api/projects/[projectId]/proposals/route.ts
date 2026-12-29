@@ -137,11 +137,36 @@ export async function POST(request: Request, { params }: { params: Promise<{ pro
     await proposalRef.create({ ...proposal, projectId, ownerUid: uid, version, status: "draft", feedback: null, createdAt: now, updatedAt: now, publishedAt: null, decidedAt: null });
     return NextResponse.json({ proposal: serializeProposal(proposalRef.id, { ...proposal, version, status: "draft", createdAt: now, updatedAt: now }, projectId) }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
-    console.error("Proposal generation failed", error instanceof Error ? error.name : "unknown error");
-    const message = error instanceof Error && error.message === "Gemini is not configured."
-      ? "Gemini is not configured on the server yet."
-      : "Clario could not draft this proposal. Please try again.";
-    return NextResponse.json({ error: message }, { status: 503 });
+    const reason = error instanceof Error ? error.message : "unknown error";
+    const failure = reason === "Gemini is not configured." || reason.startsWith("PROPOSAL_GEMINI_")
+      ? reason
+      : "unexpected";
+    console.error("Proposal generation failed", { name: error instanceof Error ? error.name : "UnknownError", failure });
+    if (reason === "Gemini is not configured.") {
+      return NextResponse.json({ error: "Gemini is not configured on the server yet." }, { status: 503 });
+    }
+    if (reason === "PROPOSAL_GEMINI_TIMEOUT") {
+      return NextResponse.json({ error: "Gemini took too long to draft this proposal. Please try again; your project context is still saved." }, { status: 504 });
+    }
+    if (reason === "PROPOSAL_GEMINI_RATE_LIMIT") {
+      return NextResponse.json({ error: "Gemini is temporarily rate limited. Wait a little and try again." }, { status: 429 });
+    }
+    if (reason === "PROPOSAL_GEMINI_AUTH") {
+      return NextResponse.json({ error: "Gemini rejected the server API key. Check GEMINI_API_KEY in the server environment." }, { status: 502 });
+    }
+    if (reason === "PROPOSAL_GEMINI_MODEL_NOT_FOUND") {
+      return NextResponse.json({ error: "Gemini could not find the configured model. Check GEMINI_MODEL in the server environment." }, { status: 502 });
+    }
+    if (reason === "PROPOSAL_GEMINI_REQUEST_REJECTED") {
+      return NextResponse.json({ error: "Gemini rejected this request format. Check the model setting and proposal response configuration." }, { status: 502 });
+    }
+    if (reason === "PROPOSAL_GEMINI_CONNECTION") {
+      return NextResponse.json({ error: "Clario could not connect to Gemini. Check the server network connection and retry; the API key was not identified as invalid." }, { status: 502 });
+    }
+    if (reason === "PROPOSAL_GEMINI_SERVICE_UNAVAILABLE" || reason === "PROPOSAL_GEMINI_UNAVAILABLE") {
+      return NextResponse.json({ error: "Gemini is temporarily unavailable. This is not a key-validation error; try again shortly." }, { status: 503 });
+    }
+    return NextResponse.json({ error: "Clario could not save the generated proposal. Please try again." }, { status: 503 });
   }
 }
 
