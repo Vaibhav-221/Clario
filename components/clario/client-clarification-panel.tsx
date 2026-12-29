@@ -96,7 +96,7 @@ export function ClientClarificationPanel({ projectId, projectName, enabled }: { 
   };
 
   return (
-    <section className="analyzer-scrollbar h-full min-h-0 overflow-y-auto rounded-xl border border-slate-200 border-l-4 border-l-orange-500 bg-neutral-900 p-4 shadow-sm sm:p-5">
+    <section className="analyzer-scrollbar rounded-xl border border-slate-200 border-l-4 border-l-orange-500 bg-neutral-900 p-4 shadow-sm sm:p-5 xl:h-full xl:min-h-0 xl:overflow-y-auto">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-start gap-3">
           <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-orange-500 text-white shadow-sm shadow-orange-900/10"><MessageSquareText className="size-[17px]" /></span>

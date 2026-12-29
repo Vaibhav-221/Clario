@@ -36,7 +36,7 @@ export function Overview({
     { label: "Completed projects", value: projects.filter((project) => project.status === "Completed").length, context: "Marked complete", icon: FileCheck2, iconClass: "bg-emerald-50 text-emerald-600" },
   ];
   return (
-    <div className="space-y-8">
+    <div className="space-y-6 sm:space-y-8">
       <section className="flex flex-col justify-between gap-5 sm:flex-row sm:items-end">
         <div>
           <p className="mb-2 text-xs font-medium text-slate-500">
@@ -57,28 +57,28 @@ export function Overview({
 
       <section
         aria-label="Project overview"
-        className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4"
+        className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4"
       >
         {metrics.map((metric) => {
           const Icon = metric.icon;
           return (
             <article
               key={metric.label}
-              className="rounded-xl border border-slate-200/90 bg-white p-5 shadow-[0_1px_2px_rgba(15,23,42,0.025)] transition hover:border-slate-300 hover:shadow-sm"
+              className="rounded-xl border border-slate-200/90 bg-white p-3 shadow-[0_1px_2px_rgba(15,23,42,0.025)] transition hover:border-slate-300 hover:shadow-sm sm:p-5"
             >
               <div className="flex items-start justify-between">
-                <div className={`flex size-9 items-center justify-center rounded-lg ${metric.iconClass}`}>
+                <div className={`flex size-8 items-center justify-center rounded-lg sm:size-9 ${metric.iconClass}`}>
                   <Icon className="size-[17px]" strokeWidth={1.9} />
                 </div>
               </div>
-              <p className="mt-4 text-[13px] font-medium text-slate-500">
+              <p className="mt-3 text-[11px] font-medium text-slate-500 sm:mt-4 sm:text-[13px]">
                 {metric.label}
               </p>
               <div className="mt-0.5 flex items-end justify-between">
-                <p className="text-[27px] font-semibold tracking-[-0.04em] text-slate-900">
+                <p className="text-2xl font-semibold tracking-[-0.04em] text-slate-900 sm:text-[27px]">
                   {projectsLoading ? "—" : metric.value}
                 </p>
-                <p className="pb-1 text-[10px] text-slate-400">{metric.context}</p>
+                <p className="hidden pb-1 text-[10px] text-slate-400 sm:block">{metric.context}</p>
               </div>
             </article>
           );

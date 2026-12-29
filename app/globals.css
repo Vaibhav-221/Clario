@@ -515,12 +515,18 @@
   background-color: #2a211b !important;
 }
 
-.dashboard-theme [class*="bg-blue-50"],
-.dashboard-theme [class*="bg-sky-50"],
-.dashboard-theme [class*="bg-amber-50"],
-.dashboard-theme [class*="bg-orange-50"],
-.dashboard-theme [class*="bg-emerald-50"],
-.dashboard-theme [class*="bg-green-50"] {
+.dashboard-theme [class~="bg-blue-50"],
+.dashboard-theme [class*="bg-blue-50/"],
+.dashboard-theme [class~="bg-sky-50"],
+.dashboard-theme [class*="bg-sky-50/"],
+.dashboard-theme [class~="bg-amber-50"],
+.dashboard-theme [class*="bg-amber-50/"],
+.dashboard-theme [class~="bg-orange-50"],
+.dashboard-theme [class*="bg-orange-50/"],
+.dashboard-theme [class~="bg-emerald-50"],
+.dashboard-theme [class*="bg-emerald-50/"],
+.dashboard-theme [class~="bg-green-50"],
+.dashboard-theme [class*="bg-green-50/"] {
   background-color: #242424 !important;
 }
 
