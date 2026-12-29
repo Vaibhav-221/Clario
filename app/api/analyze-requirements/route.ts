@@ -1,7 +1,6 @@
 import { NextResponse } from "next/server";
 import { isFirebaseAdminConfigured, verifyFirebaseIdToken } from "@/lib/firebase/admin";
-import { analyzeRequirements } from "@/lib/gemini/analysis";
-import { consumeAiCredit } from "@/lib/usage";
+import { analyzeRequirements, createRequirementAnalysisStarter } from "@/lib/gemini/analysis";
 
 const MAX_BODY_BYTES = 16_384;
 const MAX_SOURCE_LENGTH = 12_000;
@@ -122,16 +121,30 @@ export async function POST(request: Request) {
   }
 
   try {
-    if (!(await consumeAiCredit(uid))) {
-      return NextResponse.json({ error: "Daily AI limit reached. Try again tomorrow." }, { status: 429 });
-    }
     const analysis = await analyzeRequirements(sourceText.trim());
-    return NextResponse.json({ analysis }, { headers: { "Cache-Control": "no-store" } });
+    return NextResponse.json({ analysis, source: "gemini" }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
-    console.error("Requirement analysis failed", error instanceof Error ? error.name : "unknown error");
-    const message = error instanceof Error && error.message === "Gemini is not configured."
-      ? "Gemini is not configured on the server yet."
-      : "Clario couldn’t analyze this request right now. Please try again.";
-    return NextResponse.json({ error: message }, { status: 503 });
+    const reason = error instanceof Error ? error.message : "unknown error";
+    if (["GEMINI_ANALYSIS_TIMEOUT", "GEMINI_ANALYSIS_RATE_LIMIT", "GEMINI_ANALYSIS_UNAVAILABLE", "GEMINI_ANALYSIS_CONNECTION"].includes(reason)) {
+      console.warn("Requirement analysis saved as a starter after Gemini was unavailable", { reason });
+      return NextResponse.json({ analysis: createRequirementAnalysisStarter(sourceText.trim()), source: "starter" }, { headers: { "Cache-Control": "no-store" } });
+    }
+    console.error("Requirement analysis failed", { name: error instanceof Error ? error.name : "UnknownError", reason });
+    if (reason === "Gemini is not configured.") {
+      return NextResponse.json({ error: "Gemini is not configured on the server yet." }, { status: 503 });
+    }
+    if (reason === "GEMINI_ANALYSIS_AUTH") {
+      return NextResponse.json({ error: "Gemini rejected the server API key. Check GEMINI_API_KEY in the server environment." }, { status: 502 });
+    }
+    if (reason === "GEMINI_ANALYSIS_MODEL_NOT_FOUND") {
+      return NextResponse.json({ error: "Gemini could not find the configured model. Check GEMINI_MODEL in the server environment." }, { status: 502 });
+    }
+    if (reason === "GEMINI_ANALYSIS_TIMEOUT") {
+      return NextResponse.json({ error: "Gemini took too long. Try the analysis again." }, { status: 504 });
+    }
+    if (reason === "GEMINI_ANALYSIS_RATE_LIMIT") {
+      return NextResponse.json({ error: "Gemini is rate limited. Try again shortly." }, { status: 429 });
+    }
+    return NextResponse.json({ error: "Clario couldn’t analyze this request right now. Please try again." }, { status: 503 });
   }
 }

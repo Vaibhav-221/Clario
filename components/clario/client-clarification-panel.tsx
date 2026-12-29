@@ -10,17 +10,10 @@ import { Button } from "@/components/ui/button";
 type ClientAnswer = { questionId: string; category: string; prompt: string; answer: string };
 type ClientResponse = { id: string; answers: ClientAnswer[]; submittedAt: string | null };
 
-export function ClientClarificationPanel({ projectId, projectName, enabled, busy, onUseAnswers }: {
-  projectId: string;
-  projectName: string;
-  enabled: boolean;
-  busy: boolean;
-  onUseAnswers: (answers: ClientAnswer[]) => void;
-}) {
+export function ClientClarificationPanel({ projectId, projectName, enabled }: { projectId: string; projectName: string; enabled: boolean }) {
   const { user } = useAuth();
   const [responses, setResponses] = useState<ClientResponse[]>([]);
   const [url, setUrl] = useState("");
-  const [linkActive, setLinkActive] = useState(false);
   const [loadingResponses, setLoadingResponses] = useState(true);
   const [creating, setCreating] = useState(false);
   const [responseReload, setResponseReload] = useState(0);
@@ -48,22 +41,6 @@ export function ClientClarificationPanel({ projectId, projectName, enabled, busy
     return () => { active = false; };
   }, [projectId, responseReload, user]);
 
-  useEffect(() => {
-    let active = true;
-    if (!user || !projectId) return;
-    void user.getIdToken()
-      .then((idToken) => fetch(`/api/projects/${encodeURIComponent(projectId)}/client-link`, {
-        headers: { Authorization: `Bearer ${idToken}` },
-        cache: "no-store",
-      }))
-      .then(async (response) => {
-        const result = (await response.json()) as { active?: boolean };
-        if (active && response.ok) setLinkActive(Boolean(result.active));
-      })
-      .catch(() => { if (active) setError("Could not check for an active client link."); });
-    return () => { active = false; };
-  }, [projectId, user]);
-
   const createLink = async () => {
     if (!user) return;
     setCreating(true);
@@ -86,7 +63,6 @@ export function ClientClarificationPanel({ projectId, projectName, enabled, busy
         throw new Error("Clario returned an invalid client link.");
       }
       setUrl(result.url);
-      setLinkActive(true);
     } catch (requestError) {
       setError(requestError instanceof Error ? requestError.message : "Could not create the client form link.");
     } finally {
@@ -104,7 +80,6 @@ export function ClientClarificationPanel({ projectId, projectName, enabled, busy
       });
       if (!response.ok) throw new Error("Could not revoke the link.");
       setUrl("");
-      setLinkActive(false);
     } catch {
       setError("Could not revoke the client form link.");
     }
@@ -145,11 +120,6 @@ export function ClientClarificationPanel({ projectId, projectName, enabled, busy
             <Button onClick={() => void revokeLink()} variant="outline" aria-label="Revoke client form link" className="h-9 w-9 px-0 text-slate-500"><X className="size-3.5" /></Button>
           </div>
         </div>
-      </div>}
-
-      {!url && linkActive && <div className="mt-3 flex items-center justify-between gap-3 text-[10px] text-slate-500">
-        <span>A client link is active. It can’t be shown again; create a new one to copy it.</span>
-        <Button onClick={() => void revokeLink()} variant="outline" className="h-8 px-2.5 text-[10px]">Revoke</Button>
       </div>}
 
       {error && <p role="alert" className="mt-3 flex items-start gap-1.5 text-[10px] leading-4 text-rose-600"><CircleAlert className="mt-0.5 size-3.5 shrink-0" />{error}</p>}
@@ -206,7 +176,6 @@ export function ClientClarificationPanel({ projectId, projectName, enabled, busy
                 <p className="text-[10px] leading-4 text-slate-500">Use these answers to update the agreed project scope.</p>
                 <div className="flex gap-2 sm:justify-end">
                   <Dialog.Close render={<Button variant="outline" className="h-9 px-3 text-xs">Close</Button>} />
-                  <Button variant="outline" disabled={busy} onClick={() => { if (selectedResponse) { onUseAnswers(selectedResponse.answers); setSelectedResponse(null); } }} className="h-9 px-3 text-xs">Re-analyze with answers</Button>
                   <Link href={`/dashboard/proposals?projectId=${encodeURIComponent(projectId)}`} className="inline-flex h-9 items-center justify-center gap-2 rounded-lg bg-orange-500 px-3 text-xs font-semibold text-slate-950 transition hover:bg-orange-400">
                     Draft proposal<ArrowRight className="size-3.5" />
                   </Link>

@@ -35,6 +35,8 @@ function proposalView(data: FirebaseFirestore.DocumentData) {
     timeline: String(data.timeline ?? ""),
     estimatedCost: String(data.estimatedCost ?? ""),
     assumptions: String(data.assumptions ?? ""),
+    version: typeof data.version === "number" ? data.version : 1,
+    decidedAt: data.decidedAt instanceof Timestamp ? data.decidedAt.toDate().toISOString() : null,
     status: data.status === "approved" || data.status === "changes_requested" ? data.status : "shared",
     feedback: typeof data.feedback === "string" ? data.feedback : null,
   };
@@ -101,10 +103,6 @@ export async function POST(request: Request, { params }: { params: Promise<{ tok
         updatedAt: now,
       });
       transaction.update(review.accessRef, { reviewedAt: now });
-      transaction.update(review.db.collection("projects").doc(String(review.accessData.projectId)), {
-        status: decision === "approve" ? "In Progress" : "Planning",
-        updatedAt: now,
-      });
     });
     return NextResponse.json({ status: decision === "approve" ? "approved" : "changes_requested" }, { headers: noStore });
   } catch (error) {

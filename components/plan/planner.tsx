@@ -109,11 +109,9 @@ function Plan({ projectId }: { projectId: string }) {
                 total={phases.length}
                 allTasks={allTasks}
                 rate={rate}
-                dirty={dirty}
                 onChange={(next) => change(phases.map((p) => (p.id === next.id ? next : p)))}
                 onRemove={() => { if (window.confirm("Remove this phase and its tasks?")) change(phases.filter((p) => p.id !== phase.id)); }}
                 onMove={(step) => move(index, step)}
-                generatePrompt={async () => (await call("POST", { action: "prompt", phaseId: phase.id })).prompt}
               />
             ))}
           </fieldset>

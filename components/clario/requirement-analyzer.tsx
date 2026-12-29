@@ -27,6 +27,7 @@ export function RequirementAnalyzer({
   const [approved, setApproved] = useState(false);
   const [hasUnsavedEdits, setHasUnsavedEdits] = useState(false);
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [splitPercent, setSplitPercent] = useState(48);
@@ -75,17 +76,8 @@ export function RequirementAnalyzer({
     }
   };
 
-  const useClientAnswers = (answers: { prompt: string; answer: string }[]) => {
-    const heading = "Client clarifications:";
-    const original = sourceText.split(`\n\n${heading}`)[0].trim();
-    const added = answers.map((item) => `Question: ${item.prompt}\nClient answered: ${item.answer}`).join("\n\n");
-    if (window.confirm("Re-analyze with these answers? This replaces the current analysis and any edits to it.")) {
-      void analyze(`${original}\n\n${heading}\n${added}`);
-    }
-  };
-
-  const analyze = async (input = sourceText) => {
-    const text = input.trim();
+  const analyze = async () => {
+    const text = sourceText.trim();
     if (!projectId) {
       setError("Create or select a project before analyzing requirements.");
       return;
@@ -103,10 +95,9 @@ export function RequirementAnalyzer({
       return;
     }
 
-    setSelectedProjectId(projectId);
-    setSourceText(input);
     setLoading(true);
     setError("");
+    setNotice("");
     setAnalysis(null);
     setApproved(false);
     try {
@@ -118,6 +109,7 @@ export function RequirementAnalyzer({
           Authorization: `Bearer ${idToken}`,
         },
         body: JSON.stringify({ sourceText: text }),
+        signal: AbortSignal.timeout(80_000),
       });
       const result: unknown = await response.json();
       if (!response.ok) {
@@ -135,14 +127,12 @@ export function RequirementAnalyzer({
         throw new Error("Clario received an unexpected response. Please try again.");
       }
       const nextAnalysis = result.analysis as RequirementAnalysis;
+      await saveProjectAnalysis(user.uid, projectId, text, nextAnalysis, "draft");
       setAnalysis(nextAnalysis);
-      setHasUnsavedEdits(true);
-      try {
-        await saveProjectAnalysis(user.uid, projectId, text, nextAnalysis, "draft");
-        setHasUnsavedEdits(false);
-      } catch {
-        setError("Analysis is ready but was not saved. Use Save draft to try again.");
-      }
+      setHasUnsavedEdits(false);
+      setNotice("source" in result && result.source === "starter"
+        ? "Gemini is temporarily busy. A starter analysis based on the client request was saved; review and edit it before approval."
+        : "");
     } catch (requestError) {
       setError(
         requestError instanceof Error
@@ -237,7 +227,7 @@ export function RequirementAnalyzer({
           </div>
           {projects.length > 0 ? (
             <label className="mt-5 block text-xs font-medium text-slate-600">Project
-              <select value={projectId} disabled={loading || saving} onChange={(event) => { setSelectedProjectId(event.target.value); setError(""); }} className="mt-1.5 h-10 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-700 outline-none focus:border-indigo-300 focus:ring-2 focus:ring-indigo-100">
+              <select value={projectId} onChange={(event) => { setSelectedProjectId(event.target.value); setError(""); }} className="mt-1.5 h-10 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-700 outline-none focus:border-indigo-300 focus:ring-2 focus:ring-indigo-100">
                 {projects.map((project) => <option key={project.id} value={project.id}>{project.name} · {project.client}</option>)}
               </select>
             </label>
@@ -263,14 +253,15 @@ export function RequirementAnalyzer({
             placeholder="Paste the client's request here…"
             rows={10}
             maxLength={12_000}
-            disabled={!projectId || loadingSavedAnalysis || loading}
+            disabled={!projectId || loadingSavedAnalysis}
             className="analyzer-scrollbar mt-4 min-h-[220px] w-full flex-1 resize-y rounded-lg border border-slate-200 bg-slate-50/60 p-4 text-sm leading-6 text-slate-700 outline-none transition placeholder:text-slate-400 focus:border-indigo-300 focus:bg-white focus:ring-2 focus:ring-indigo-100 disabled:opacity-60 xl:min-h-0"
           />
           <div className="mt-2 flex items-center justify-between gap-3">
             <span className="text-[10px] text-slate-400">{sourceText.length.toLocaleString()} / 12,000 characters</span>
             {error && <span role="alert" className="text-xs text-red-600">{error}</span>}
           </div>
-          <Button onClick={() => void analyze()} disabled={loading || loadingSavedAnalysis || !projectId || !user} className="mt-4 h-10 w-full gap-2 sm:w-auto sm:px-5">
+          {notice && <p role="status" className="mt-2 rounded-lg border border-orange-200 bg-orange-50 px-3 py-2 text-[11px] leading-4 text-orange-800">{notice}</p>}
+          <Button onClick={analyze} disabled={loading || loadingSavedAnalysis || !projectId || !user} className="mt-4 h-10 w-full gap-2 sm:w-auto sm:px-5">
             {loading ? <LoaderCircle className="size-4 animate-spin" /> : <Sparkles className="size-4" />}
             {loading ? "Analyzing request…" : "Analyze requirements"}
           </Button>
@@ -299,8 +290,6 @@ export function RequirementAnalyzer({
             projectId={projectId}
             projectName={projects.find((project) => project.id === projectId)?.name ?? "Project"}
             enabled={Boolean(currentAnalysis)}
-            busy={loading || loadingSavedAnalysis}
-            onUseAnswers={useClientAnswers}
           />
         </div>
         </div>

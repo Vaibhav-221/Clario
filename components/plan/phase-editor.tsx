@@ -3,7 +3,6 @@
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { phaseHours, rupees, statusLabels, type Phase, type Task } from "@/lib/plan-types";
-import { PhasePrompt } from "./phase-prompt";
 import { field } from "./ui";
 
 type Props = {
@@ -12,14 +11,12 @@ type Props = {
   total: number;
   allTasks: Task[];
   rate: number;
-  dirty: boolean;
   onChange: (phase: Phase) => void;
   onRemove: () => void;
   onMove: (step: -1 | 1) => void;
-  generatePrompt: () => Promise<string>;
 };
 
-export function PhaseEditor({ phase, index, total, allTasks, rate, dirty, onChange, onRemove, onMove, generatePrompt }: Props) {
+export function PhaseEditor({ phase, index, total, allTasks, rate, onChange, onRemove, onMove }: Props) {
   const [open, setOpen] = useState(true);
   const done = phase.tasks.filter((t) => t.status === "done").length;
   const update = (id: string, patch: Partial<Task>) => onChange({ ...phase, tasks: phase.tasks.map((t) => (t.id === id ? { ...t, ...patch } : t)) });
@@ -59,7 +56,6 @@ export function PhaseEditor({ phase, index, total, allTasks, rate, dirty, onChan
             </div>
           ))}
           <Button variant="outline" onClick={() => onChange({ ...phase, tasks: [...phase.tasks, { id: crypto.randomUUID(), title: "", status: "pending" }] })}>Add task</Button>
-          <PhasePrompt disabled={dirty} generate={generatePrompt} />
         </>
       )}
     </article>

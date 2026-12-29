@@ -47,7 +47,6 @@ export async function POST(request: Request, { params }: { params: Promise<{ pro
       reviewedAt: null,
     });
     batch.update(proposalRef, { status: "shared", publishedAt: now, updatedAt: now });
-    batch.update(projectRef, { status: "Pending Approval", updatedAt: now });
     await batch.commit();
     return NextResponse.json({ url: `${new URL(request.url).origin}/client/proposals/${token}`, expiresAt: expiresAt.toDate().toISOString() }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {

@@ -54,41 +54,6 @@ function isText(value: unknown): value is string {
   return typeof value === "string" && value.trim().length > 0;
 }
 
-const normalize = (text: string) =>
-  text
-    .toLowerCase()
-    .replace(/[\u2018\u2019]/g, "'")
-    .replace(/[\u201c\u201d]/g, '"')
-    .replace(/\s+/g, " ")
-    .replace(/^[\s"'.,;:!?]+|[\s"'.,;:!?]+$/g, "");
-
-function isQuoted(evidence: string, sourceText: string): boolean {
-  const quote = normalize(evidence);
-  return quote.length > 0 && normalize(sourceText).includes(quote);
-}
-
-function hasUnmatchedEvidence(analysis: RequirementAnalysis, sourceText: string): boolean {
-  return [...analysis.confirmed, ...analysis.unclear].some((item) => !isQuoted(item.evidence, sourceText));
-}
-
-function demoteUnmatched(analysis: RequirementAnalysis, sourceText: string): RequirementAnalysis {
-  const why = "Clario could not find supporting words in the client's request.";
-  return {
-    ...analysis,
-    confirmed: analysis.confirmed.filter((item) => isQuoted(item.evidence, sourceText)),
-    unclear: analysis.unclear.filter((item) => isQuoted(item.evidence, sourceText)),
-    missing: [
-      ...analysis.missing,
-      ...analysis.confirmed
-        .filter((item) => !isQuoted(item.evidence, sourceText))
-        .map((item) => ({ topic: item.requirement, why, question: `Can you confirm whether you need this: ${item.requirement}?` })),
-      ...analysis.unclear
-        .filter((item) => !isQuoted(item.evidence, sourceText))
-        .map((item) => ({ topic: item.topic, why, question: item.question })),
-    ],
-  };
-}
-
 function validateAnalysis(value: unknown): RequirementAnalysis {
   if (!isRecord(value) || !isText(value.summary)) {
     throw new Error("Gemini returned an invalid analysis.");
@@ -112,13 +77,17 @@ function validateAnalysis(value: unknown): RequirementAnalysis {
   return value as unknown as RequirementAnalysis;
 }
 
-async function requestAnalysis(sourceText: string): Promise<RequirementAnalysis> {
+export async function analyzeRequirements(sourceText: string): Promise<RequirementAnalysis> {
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) throw new Error("Gemini is not configured.");
 
   const client = new GoogleGenAI({ apiKey });
-  const response = await client.models.generateContent({
-    model: process.env.GEMINI_MODEL || "gemini-3.8-flash",
+  const primaryModel = process.env.GEMINI_MODEL || "gemini-3.8-flash";
+  const fallbackModel = process.env.GEMINI_ANALYSIS_FALLBACK_MODEL || process.env.GEMINI_PROPOSAL_FALLBACK_MODEL || "gemini-3.5-flash-lite";
+  const abortController = new AbortController();
+  const timeout = setTimeout(() => abortController.abort(), 70_000);
+  const generate = (model: string, attempts: number) => client.models.generateContent({
+    model,
     contents: [
       {
         role: "user",
@@ -132,12 +101,56 @@ ${sourceText}
       },
     ],
     config: {
+      httpOptions: {
+        timeout: 30_000,
+        retryOptions: {
+          attempts,
+          initialDelay: 0.8,
+          maxDelay: 2,
+          expBase: 2,
+          jitter: 0.4,
+          httpStatusCodes: [408, 500, 502, 503, 504, 529],
+        },
+      },
       responseMimeType: "application/json",
       responseJsonSchema: analysisSchema,
       thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
-      maxOutputTokens: 8192,
+      temperature: 0.2,
+      maxOutputTokens: 1200,
+      abortSignal: abortController.signal,
     },
   });
+
+  let response;
+  try {
+    try {
+      response = await generate(primaryModel, 2);
+    } catch (primaryError) {
+      const primaryStatus = primaryError && typeof primaryError === "object" && "status" in primaryError && typeof primaryError.status === "number"
+        ? primaryError.status
+        : primaryError && typeof primaryError === "object" && "statusCode" in primaryError && typeof primaryError.statusCode === "number"
+          ? primaryError.statusCode
+          : undefined;
+      const retryWithFallback = primaryStatus === 429 || (typeof primaryStatus === "number" && primaryStatus >= 500);
+      if (!retryWithFallback || primaryModel === fallbackModel) throw primaryError;
+      console.warn("[Clario analyzer] Primary Gemini model is unavailable; trying fallback", { primaryModel, fallbackModel, status: primaryStatus });
+      response = await generate(fallbackModel, 1);
+    }
+  } catch (error) {
+    const sdkError = error && typeof error === "object" ? error as { status?: unknown; statusCode?: unknown } : null;
+    const rawStatus = sdkError?.status ?? sdkError?.statusCode;
+    const status = typeof rawStatus === "number" ? rawStatus : undefined;
+    console.error("[Clario analyzer] Gemini request failed", { name: error instanceof Error ? error.name : "UnknownError", status });
+    if (abortController.signal.aborted) throw new Error("GEMINI_ANALYSIS_TIMEOUT");
+    if (status === 429) throw new Error("GEMINI_ANALYSIS_RATE_LIMIT");
+    if (status === 401 || status === 403) throw new Error("GEMINI_ANALYSIS_AUTH");
+    if (status === 404) throw new Error("GEMINI_ANALYSIS_MODEL_NOT_FOUND");
+    if (status && status >= 500) throw new Error("GEMINI_ANALYSIS_UNAVAILABLE");
+    if (!status) throw new Error("GEMINI_ANALYSIS_CONNECTION");
+    throw new Error("GEMINI_ANALYSIS_REQUEST_REJECTED");
+  } finally {
+    clearTimeout(timeout);
+  }
 
   if (!response.text) throw new Error("Gemini did not return an analysis.");
   let parsed: unknown;
@@ -149,9 +162,28 @@ ${sourceText}
   return validateAnalysis(parsed);
 }
 
-export async function analyzeRequirements(sourceText: string): Promise<RequirementAnalysis> {
-  const first = await requestAnalysis(sourceText);
-  if (!hasUnmatchedEvidence(first, sourceText)) return first;
-  const second = await requestAnalysis(sourceText).catch(() => first);
-  return demoteUnmatched(second, sourceText);
+export function createRequirementAnalysisStarter(sourceText: string): RequirementAnalysis {
+  const statements = sourceText.split(/(?<=[.!?])\s+|\n+/).map((part) => part.trim().replace(/^[-*•\d.)\s]+/, "")).filter(Boolean);
+  const evidence = (statements.length ? statements : [sourceText.trim()]).slice(0, 8);
+  const confirmed = evidence.map((requirement) => ({ requirement: requirement.slice(0, 600), evidence: requirement.slice(0, 300) }));
+  const unclear = evidence.flatMap((statement) => {
+    const match = statement.match(/\b(simple|easy|modern|fast|user[- ]friendly|intuitive|secure|scalable)\b/i);
+    return match ? [{ topic: match[0], evidence: statement.slice(0, 300), question: `What does “${match[0]}” mean for the required project behavior or design?` }] : [];
+  }).slice(0, 6);
+  const missing: RequirementAnalysis["missing"] = [];
+  if (!/\b(by|before|within|deadline|timeline|weeks?|months?|launch date)\b/i.test(sourceText)) {
+    missing.push({ topic: "Timeline", why: "No delivery date or schedule was included in the request.", question: "Is there a target launch date or preferred delivery schedule?" });
+  }
+  if (!/\b(budget|cost|price|spend|\$|₹|€|£)\b/i.test(sourceText)) {
+    missing.push({ topic: "Budget", why: "No budget or cost range was included in the request.", question: "Do you have a budget range for this project?" });
+  }
+  if (!/\b(web|website|browser|mobile|android|ios|desktop)\b/i.test(sourceText)) {
+    missing.push({ topic: "Platform", why: "The target platform was not specified in the request.", question: "Which platform should the product support: web, mobile, or desktop?" });
+  }
+  return {
+    summary: `Starter analysis from the supplied client request. Gemini was temporarily unavailable, so review these extracted statements and questions carefully. ${sourceText.trim()}`.slice(0, 2000),
+    confirmed,
+    unclear,
+    missing,
+  };
 }

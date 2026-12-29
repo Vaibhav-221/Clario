@@ -1,7 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { CheckCircle2, CircleAlert, Clock3, LoaderCircle, Send, Sparkles } from "lucide-react";
+import { CheckCircle2, CircleAlert, Clock3, Download, LoaderCircle, Send, Sparkles } from "lucide-react";
+import { downloadApprovedProposalPdf } from "@/lib/proposals/download-approved-pdf";
 
 type SharedProposal = {
   title: string;
@@ -11,6 +12,8 @@ type SharedProposal = {
   timeline: string;
   estimatedCost: string;
   assumptions: string;
+  version: number;
+  decidedAt: string | null;
   status: "shared" | "approved" | "changes_requested";
   feedback: string | null;
 };
@@ -118,6 +121,7 @@ export function ClientProposalReview({ token }: { token: string }) {
                 </section>}
 
                 {proposal.status === "approved" && <div role="status" className="flex items-start gap-3 rounded-xl border border-emerald-500/20 bg-emerald-500/5 p-4 text-sm text-emerald-200"><CheckCircle2 className="mt-0.5 size-5 shrink-0" /><div><p className="font-semibold">Proposal approved</p><p className="mt-1 text-xs leading-5 text-neutral-400">The developer has been notified. Thank you for confirming the scope.</p></div></div>}
+                {proposal.status === "approved" && <button type="button" onClick={() => downloadApprovedProposalPdf({ projectName: data.projectName, clientName: data.clientName, proposal: { ...proposal, id: "shared", projectId: "", createdAt: null, updatedAt: null, publishedAt: null, feedback: null } })} className="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-orange-500 px-4 text-xs font-semibold text-[#111] hover:bg-orange-400"><Download className="size-4" />Download approved PDF</button>}
                 {proposal.status === "changes_requested" && <div role="status" className="flex items-start gap-3 rounded-xl border border-orange-500/20 bg-orange-500/5 p-4 text-sm text-orange-200"><CircleAlert className="mt-0.5 size-5 shrink-0" /><div><p className="font-semibold">Feedback sent to the developer</p><p className="mt-1 whitespace-pre-wrap text-xs leading-5 text-neutral-300">{proposal.feedback}</p></div></div>}
               </div>
 

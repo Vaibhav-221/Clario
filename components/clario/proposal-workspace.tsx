@@ -3,9 +3,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAuth } from "@/components/auth/auth-provider";
 import { Button } from "@/components/ui/button";
-import { Check, CheckCircle2, CircleAlert, ClipboardList, Clock3, Copy, FileText, LoaderCircle, Plus, RefreshCw, Send, Sparkles, WandSparkles } from "lucide-react";
+import { Check, CheckCircle2, CircleAlert, ClipboardList, Clock3, Copy, Download, FileText, LoaderCircle, Plus, RefreshCw, Send, Sparkles, WandSparkles } from "lucide-react";
 import type { Project } from "./types";
 import type { ClientClarificationResponse, ProposalDraft, SavedProposal } from "@/lib/proposals/types";
+import { downloadApprovedProposalPdf } from "@/lib/proposals/download-approved-pdf";
 
 interface WorkspaceData {
   sourceText: string;
@@ -28,7 +29,7 @@ function statusLabel(status: SavedProposal["status"]) {
 function proposalStatusDetails(status: SavedProposal["status"] | null) {
   if (status === "approved") return { title: "Approved by client", detail: "The client accepted this proposal.", icon: CheckCircle2, style: "border-emerald-200 bg-emerald-50 text-emerald-800" };
   if (status === "changes_requested") return { title: "Changes requested", detail: "Client feedback is ready. Revise this version and share the next one for review.", icon: CircleAlert, style: "border-orange-200 bg-orange-50 text-orange-800" };
-  if (status === "shared") return { title: "Awaiting client review", detail: "This proposal is with the client. Their decision will appear here automatically.", icon: Clock3, style: "border-amber-200 bg-amber-50 text-amber-800" };
+  if (status === "shared") return { title: "Awaiting client review", detail: "This proposal is with the client. Their decision will appear here automatically.", icon: Clock3, style: "border-orange-300 bg-orange-100 text-orange-900" };
   if (status === "draft") return { title: "Draft in progress", detail: "Review the proposal, then share it when it is ready for the client.", icon: FileText, style: "border-slate-200 bg-slate-50 text-slate-700" };
   return { title: "No proposal yet", detail: "Draft a proposal from the project brief and clarification answers.", icon: FileText, style: "border-slate-200 bg-slate-50 text-slate-700" };
 }
@@ -265,6 +266,7 @@ export function ProposalWorkspace({ projects, onCreateProject }: { projects: Pro
                 <Button onClick={() => void generate()} disabled={generating || loadingProject || !brief.trim()} className="h-9 gap-2 px-3 text-[11px]">{generating ? <LoaderCircle className="size-3.5 animate-spin" /> : <Sparkles className="size-3.5" />}{generating ? "Drafting proposal…" : draftId ? "Regenerate draft" : "Draft proposal"}</Button>
                 {draftId && canEdit && isDirty && <Button onClick={() => void saveDraft()} disabled={saving} variant="outline" className="h-9 gap-2 px-3 text-[11px]">{saving ? <LoaderCircle className="size-3.5 animate-spin" /> : <Check className="size-3.5" />}Save draft</Button>}
                 {draftId && (currentDraft?.status === "draft" || currentDraft?.status === "shared") && <Button onClick={() => void share()} disabled={sharing || saving || !draft.title.trim()} variant="outline" className="h-9 gap-2 px-3 text-[11px]">{sharing ? <LoaderCircle className="size-3.5 animate-spin" /> : <Send className="size-3.5" />}{currentDraft.status === "shared" ? "Create fresh share link" : "Share for approval"}</Button>}
+                {activeProposal?.status === "approved" && <Button onClick={() => downloadApprovedProposalPdf({ projectName: projects.find((item) => item.id === projectId)?.name ?? "Project", clientName: projects.find((item) => item.id === projectId)?.client ?? "Client", proposal: activeProposal })} className="h-9 gap-2 px-3 text-[11px]"><Download className="size-3.5" />Download approved PDF</Button>}
                 {activeProposal && <span className="inline-flex h-9 items-center rounded-lg bg-slate-100 px-3 text-[10px] font-medium text-slate-600">Version {activeProposal.version} · {statusLabel(activeProposal.status)}</span>}
               </div>
               {shareUrl && <div className="mt-3 rounded-lg border border-emerald-200 bg-emerald-50 p-3"><p className="text-[10px] font-semibold text-emerald-800">Shareable client review link · expires in 30 days</p><div className="mt-2 flex flex-col gap-2 sm:flex-row"><input readOnly value={shareUrl} aria-label="Proposal review link" className="h-9 min-w-0 flex-1 rounded-md border border-emerald-200 bg-white px-2.5 text-[10px] text-slate-700" /><Button onClick={() => void copyShareUrl()} variant="outline" className="h-9 gap-1.5 px-3 text-[10px]">{copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}{copied ? "Copied" : "Copy link"}</Button></div></div>}

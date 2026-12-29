@@ -6,14 +6,13 @@ import { getApprovedProposal } from "@/lib/approved-proposal";
 import { answerChange } from "@/lib/changes";
 import { aiErrorMessage } from "@/lib/gemini/errors";
 import { draftPlan } from "@/lib/gemini/plan-draft";
-import { generateCodingPrompt } from "@/lib/gemini/prompt";
 import { cleanPhases, newComment } from "@/lib/plan";
 import { dependencyProblem, isComplete, progressOf, type Phase } from "@/lib/plan-types";
 import { json } from "@/lib/http";
 import { createRateLimiter } from "@/lib/rate-limit";
 import { consumeAiCredit } from "@/lib/usage";
 
-const isPromptLimited = createRateLimiter(5);
+const isDraftLimited = createRateLimiter(5);
 
 type Context = { params: Promise<{ projectId: string }> };
 
@@ -108,33 +107,13 @@ export async function POST(request: Request, context: Context) {
   }
 
   if (body?.action === "draft") {
-    if (isPromptLimited(access.uid)) return json({ error: "Wait a minute before asking the AI again." }, 429);
+    if (isDraftLimited(access.uid)) return json({ error: "Wait a minute before asking the AI again." }, 429);
     try {
       if (!(await consumeAiCredit(access.uid))) return json({ error: "Daily AI limit reached. Try again tomorrow." }, 429);
       return json({ phases: await draftPlan(String(access.project.name ?? "Project"), access.proposal) });
     } catch (error) {
       console.error("Plan drafting failed", error instanceof Error ? error.name : "unknown error");
       return json({ error: aiErrorMessage(error, "Clario couldn’t draft a plan right now. Please try again.") }, 503);
-    }
-  }
-
-  if (body?.action === "prompt") {
-    if (isPromptLimited(access.uid)) return json({ error: "Wait a minute before generating more prompts." }, 429);
-    const phase = ((await ref.get()).data()?.phases as Phase[] | undefined)?.find((p) => p.id === body.phaseId);
-    if (!phase) return json({ error: "Save the plan first." }, 409);
-    try {
-      if (!(await consumeAiCredit(access.uid))) return json({ error: "Daily AI limit reached. Try again tomorrow." }, 429);
-      const prompt = await generateCodingPrompt({
-        project: String(access.project.name ?? "Project"),
-        scope: access.proposal.scope,
-        exclusions: access.proposal.exclusions,
-        phase: phase.title,
-        tasks: phase.tasks.map((task) => task.title),
-      });
-      return json({ prompt });
-    } catch (error) {
-      console.error("Prompt generation failed", error instanceof Error ? error.name : "unknown error");
-      return json({ error: aiErrorMessage(error, "Clario couldn’t generate a prompt right now. Please try again.") }, 503);
     }
   }
 
