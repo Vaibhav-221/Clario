@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { User } from "firebase/auth";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -58,6 +58,16 @@ export function AppShell({
   const pathname = usePathname();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const [profileOpen, setProfileOpen] = useState(false);
+  const profileMenuRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!profileOpen) return;
+    const closeOutside = (event: PointerEvent) => { if (event.target instanceof Node && !profileMenuRef.current?.contains(event.target)) setProfileOpen(false); };
+    const closeEscape = (event: KeyboardEvent) => { if (event.key === "Escape") setProfileOpen(false); };
+    document.addEventListener("pointerdown", closeOutside);
+    document.addEventListener("keydown", closeEscape);
+    return () => { document.removeEventListener("pointerdown", closeOutside); document.removeEventListener("keydown", closeEscape); };
+  }, [profileOpen]);
   const activePage =
     navigation.find((item) => item.href === pathname)?.key ??
     (pathname.endsWith("/settings") ? "settings" : pathname.endsWith("/help") ? "help" : "overview");
@@ -164,16 +174,16 @@ export function AppShell({
               )}
             </div>
             <div className="hidden h-8 w-px bg-slate-200 sm:block" />
-            <details className="relative">
-              <summary className="flex cursor-pointer list-none items-center gap-2 rounded-lg p-1.5 transition hover:bg-slate-50 [&::-webkit-details-marker]:hidden">
+            <div ref={profileMenuRef} className="relative">
+              <button type="button" aria-label="Account menu" aria-expanded={profileOpen} onClick={() => setProfileOpen((open) => !open)} className="flex cursor-pointer items-center gap-2 rounded-lg p-1.5 transition hover:bg-slate-50">
                 <span className="flex size-8 items-center justify-center rounded-full bg-[#e9e7ff] text-[11px] font-semibold text-indigo-700">{initials}</span>
                 <span className="hidden text-left sm:block">
                   <span className="block max-w-32 truncate text-xs font-medium text-slate-800">{displayName}</span>
                   <span className="block text-[10px] text-slate-500">Developer</span>
                 </span>
                 <ChevronDown className="hidden size-3.5 text-slate-400 sm:block" />
-              </summary>
-              <div className="absolute right-0 top-12 z-40 w-48 rounded-xl border border-slate-200 bg-white p-1.5 shadow-lg">
+              </button>
+              {profileOpen && <div className="absolute right-0 top-12 z-40 w-48 rounded-xl border border-slate-200 bg-white p-1.5 shadow-lg">
                 <div className="px-2.5 py-2">
                   <p className="truncate text-xs font-medium text-slate-800">{displayName}</p>
                   <p className="mt-0.5 truncate text-[11px] text-slate-500">{user?.email}</p>
@@ -181,20 +191,21 @@ export function AppShell({
                 <div className="my-1 border-t border-slate-100" />
                 <Link
                   href={pagePaths.settings}
+                  onClick={() => setProfileOpen(false)}
                   className="block rounded-md px-2.5 py-2 text-xs text-slate-600 hover:bg-slate-50"
                 >
                   Account settings
                 </Link>
                 <button
                   type="button"
-                  onClick={onLogout}
+                  onClick={() => { setProfileOpen(false); onLogout(); }}
                   disabled={loggingOut}
                   className="flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left text-xs text-slate-600 hover:bg-slate-50 disabled:opacity-50"
                 >
                   <LogOut className="size-3.5" /> {loggingOut ? "Logging out…" : "Log out"}
                 </button>
-              </div>
-            </details>
+              </div>}
+            </div>
           </div>
         </header>
 

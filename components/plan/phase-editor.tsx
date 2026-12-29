@@ -14,12 +14,14 @@ type Props = {
   onChange: (phase: Phase) => void;
   onRemove: () => void;
   onMove: (step: -1 | 1) => void;
+  onMarkComplete: () => void;
+  completionBusy: boolean;
 };
 
-export function PhaseEditor({ phase, index, total, allTasks, rate, onChange, onRemove, onMove }: Props) {
+export function PhaseEditor({ phase, index, total, allTasks, rate, onChange, onRemove, onMove, onMarkComplete, completionBusy }: Props) {
   const [open, setOpen] = useState(true);
   const done = phase.tasks.filter((t) => t.status === "done").length;
-  const update = (id: string, patch: Partial<Task>) => onChange({ ...phase, tasks: phase.tasks.map((t) => (t.id === id ? { ...t, ...patch } : t)) });
+  const update = (id: string, patch: Partial<Task>) => onChange({ ...phase, completed: undefined, acknowledged: false, tasks: phase.tasks.map((t) => (t.id === id ? { ...t, ...patch } : t)) });
 
   return (
     <article className="space-y-3 rounded-xl border border-slate-200 bg-slate-50 p-3">
@@ -35,6 +37,7 @@ export function PhaseEditor({ phase, index, total, allTasks, rate, onChange, onR
         {!phase.changeId && <span>{phaseHours(phase)} h · {rupees(phaseHours(phase) * rate)}</span>}
         {phase.changeId && <span>Added by an approved scope change</span>}
         {phase.acknowledged && <span>Acknowledged by the client</span>}
+        <Button variant={phase.completed ? "default" : "outline"} className="h-7 gap-1.5 px-2 text-[11px]" onClick={onMarkComplete} disabled={Boolean(phase.completed) || completionBusy}>{completionBusy ? "Saving…" : phase.completed ? "✓ Completed" : "Mark as completed"}</Button>
         <label className="flex items-center gap-2">Due
           <input type="date" value={phase.due ?? ""} onChange={(e) => onChange({ ...phase, due: e.target.value || undefined })} className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs text-slate-800" />
         </label>
@@ -55,7 +58,7 @@ export function PhaseEditor({ phase, index, total, allTasks, rate, onChange, onR
               </select>
             </div>
           ))}
-          <Button variant="outline" onClick={() => onChange({ ...phase, tasks: [...phase.tasks, { id: crypto.randomUUID(), title: "", status: "pending" }] })}>Add task</Button>
+          <Button variant="outline" onClick={() => onChange({ ...phase, completed: undefined, acknowledged: false, tasks: [...phase.tasks, { id: crypto.randomUUID(), title: "", status: "pending" }] })}>Add task</Button>
         </>
       )}
     </article>

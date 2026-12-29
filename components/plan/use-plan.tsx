@@ -5,7 +5,7 @@ import { useAuth } from "@/components/auth/auth-provider";
 import { useDashboardState } from "@/components/clario/workspace";
 
 export function ProjectPicker({ eyebrow, title, description, children }: { eyebrow: string; title: string; description: string; children: (projectId: string) => ReactNode }) {
-  const { projects } = useDashboardState();
+  const { projects, projectsLoading } = useDashboardState();
   const [selected, setSelected] = useState("");
   const projectId = projects.some((p) => p.id === selected) ? selected : (projects[0]?.id ?? "");
   return (
@@ -24,7 +24,7 @@ export function ProjectPicker({ eyebrow, title, description, children }: { eyebr
           </label>
         )}
       </header>
-      {projectId ? <div key={projectId}>{children(projectId)}</div> : <p className="text-sm text-slate-500">Create a project first.</p>}
+      {projectsLoading ? <div aria-label={`Loading ${title.toLowerCase()}`} aria-busy="true" className="animate-pulse grid gap-4 xl:grid-cols-2"><div className="h-24 rounded-xl bg-slate-100"/><div className="space-y-3 rounded-xl border border-slate-200 bg-white p-5">{[0,1,2].map((item)=><div key={item} className="h-16 rounded-lg bg-slate-100"/>)}</div></div> : projectId ? <div key={projectId}>{children(projectId)}</div> : <p className="text-sm text-slate-500">Create a project first.</p>}
     </div>
   );
 }

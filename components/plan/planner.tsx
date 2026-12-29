@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { Check, Copy, Link2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { formatDate, statusLabels, type Change, type Phase } from "@/lib/plan-types";
 import { PhaseEditor } from "./phase-editor";
@@ -41,6 +42,7 @@ function Plan({ projectId }: { projectId: string }) {
   const [url, setUrl] = useState("");
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState("");
+  const [copied, setCopied] = useState(false);
 
   const load = () => {
     if (!user) return;
@@ -66,7 +68,8 @@ function Plan({ projectId }: { projectId: string }) {
     return () => window.removeEventListener("beforeunload", warn);
   }, [dirty]);
 
-  if (!phases) return <p className="text-sm text-slate-500">{message || "Loading…"}</p>;
+  if (!phases && message) return <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700"><p role="alert">{message}</p><Button variant="outline" className="mt-3" onClick={load}>Try again</Button></div>;
+  if (!phases) return <div aria-label="Loading project planner" aria-busy="true" className="animate-pulse grid gap-4 xl:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]"><section className="rounded-xl border border-slate-200 bg-white p-5"><div className="h-5 w-40 rounded bg-slate-100"/><div className="mt-5 h-10 rounded bg-slate-100"/><div className="mt-4 space-y-3">{[0,1,2].map((item)=><div key={item} className="h-28 rounded-xl bg-slate-100"/>)}</div></section><section className="rounded-xl border border-slate-200 bg-white p-5"><div className="h-5 w-36 rounded bg-slate-100"/><div className="mt-5 grid grid-cols-2 gap-3">{[0,1,2,3].map((item)=><div key={item} className="h-20 rounded-xl bg-slate-100"/>)}</div></section>{message && <p role="alert" className="text-sm text-red-600">{message}</p>}</div>;
 
   const change = (next: Phase[]) => { setPhases(next); setDirty(true); setMessage(""); };
   const move = (index: number, step: -1 | 1) => {
@@ -78,6 +81,17 @@ function Plan({ projectId }: { projectId: string }) {
     setBusy(name);
     setMessage("");
     try { await action(); } catch (e) { setMessage((e as Error).message); } finally { setBusy(""); }
+  };
+
+  const markPhaseComplete = (phaseId: string) => {
+    const next = phases.map((phase) => phase.id === phaseId ? { ...phase, completed: true, acknowledged: false } : phase);
+    setPhases(next);
+    setDirty(true);
+    void run("complete", async () => {
+      const saved = await call("PUT", { phases: next, revision, rate });
+      setPhases(saved.phases); setRevision(saved.revision); setDirty(false);
+      setMessage("Phase marked complete. The client progress page will show it on its next refresh.");
+    });
   };
 
   const draft = () => {
@@ -94,8 +108,9 @@ function Plan({ projectId }: { projectId: string }) {
   const allTasks = phases.flatMap((p) => p.tasks);
 
   return (
+    <>
     <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]">
-      <Panel title="Plan builder" detail="Gemini suggests, you decide. Nothing is shared until you save." action={<Button disabled={Boolean(busy)} onClick={draft}>{busy === "draft" ? "Drafting…" : "Draft with AI"}</Button>}>
+      <Panel title={`Plan builder · ${phases.length} ${phases.length === 1 ? "phase" : "phases"}`} detail="Gemini suggests, you decide. Nothing is shared until you save." action={<Button disabled={Boolean(busy)} onClick={draft}>{busy === "draft" ? "Drafting…" : "Draft with AI"}</Button>}>
         <div className="space-y-3">
           <label className="block text-xs font-medium text-slate-600">Hourly rate (₹)
             <input type="number" min="0" value={rate || ""} onChange={(e) => { setRate(Number(e.target.value)); setDirty(true); }} className={`${field} mt-1`} />
@@ -112,6 +127,8 @@ function Plan({ projectId }: { projectId: string }) {
                 onChange={(next) => change(phases.map((p) => (p.id === next.id ? next : p)))}
                 onRemove={() => { if (window.confirm("Remove this phase and its tasks?")) change(phases.filter((p) => p.id !== phase.id)); }}
                 onMove={(step) => move(index, step)}
+                onMarkComplete={() => markPhaseComplete(phase.id)}
+                completionBusy={busy === "complete"}
               />
             ))}
           </fieldset>
@@ -122,18 +139,21 @@ function Plan({ projectId }: { projectId: string }) {
               setPhases(r.phases); setRevision(r.revision); setDirty(false); setMessage("Plan saved.");
             })}>{busy === "save" ? "Saving…" : "Save plan"}</Button>
             <Button variant="outline" disabled={Boolean(busy)} onClick={() => { if (!dirty || window.confirm("Discard unsaved edits and reload?")) load(); }}>Reload</Button>
-            <Button variant="outline" disabled={Boolean(busy) || dirty} onClick={() => void run("link", async () => {
-              setUrl((await call("POST", { action: "link" })).url);
-              setMessage("Send this link to your client. Older progress links no longer work.");
-            })}>New client progress link</Button>
             <Button variant="outline" onClick={() => download(phases)}>Export plan</Button>
           </div>
           {dirty && <p className="text-xs text-slate-500">You have unsaved changes.</p>}
           {message && <p role="status" className="text-sm text-slate-600">{message}</p>}
-          {url && <input readOnly aria-label="Client progress link" value={url} onFocus={(e) => e.target.select()} className={field} />}
         </div>
       </Panel>
       <PlanInsights phases={phases} changes={changes} rate={rate} />
     </div>
+    <Panel title="Client progress link" detail="Generate a private link for your client to view progress and leave feedback." action={<Button disabled={Boolean(busy) || !phases.length} onClick={() => void run("link", async () => {
+      if (dirty) { const saved = await call("PUT", { phases, revision, rate }); setPhases(saved.phases); setRevision(saved.revision); setDirty(false); }
+      setUrl((await call("POST", { action: "link" })).url);
+      setMessage("Private client progress link generated.");
+    })}>{busy === "link" ? "Generating…" : url ? "Generate new link" : "Generate link"}</Button>}>
+      {url ? <div className="flex flex-col gap-2 sm:flex-row"><input readOnly aria-label="Client progress link" value={url} onFocus={(e) => e.target.select()} className={field}/><Button variant="outline" onClick={() => void navigator.clipboard.writeText(url).then(() => { setCopied(true); window.setTimeout(() => setCopied(false), 1600); }).catch(() => setMessage("Copy failed; select the link and copy it."))}>{copied ? <Check className="size-4"/> : <Copy className="size-4"/>}{copied ? "Copied" : "Copy link"}</Button></div> : <p className="flex items-center gap-2 text-xs text-slate-500"><Link2 className="size-4"/>Save your plan and generate a shareable client view.</p>}
+    </Panel>
+    </>
   );
 }

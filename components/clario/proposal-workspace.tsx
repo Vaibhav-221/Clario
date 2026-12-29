@@ -66,6 +66,7 @@ export function ProposalWorkspace({ projects, onCreateProject }: { projects: Pro
   const activeProposal = proposals.find((item) => item.id === activeProposalId) ?? proposals[0] ?? null;
   const currentDraft = draftId ? proposals.find((item) => item.id === draftId) ?? null : null;
   const canEdit = !currentDraft || currentDraft.status === "draft";
+  const canShare = Boolean(draft.title.trim() && draft.summary.trim() && draft.scope.trim() && draft.deliverables.some((item) => item.trim()) && draft.timeline.trim() && draft.estimatedCost.trim());
   const previousFeedbackProposal = proposals.find((item) => item.status === "changes_requested");
 
   const loadWorkspace = useCallback(async () => {
@@ -212,6 +213,22 @@ export function ProposalWorkspace({ projects, onCreateProject }: { projects: Pro
     }
   };
 
+  const makeEditableCopy = async () => {
+    if (!user || !projectId || !activeProposal) return;
+    setSaving(true); setError(""); setNotice("");
+    try {
+      const idToken = await user.getIdToken();
+      const response = await fetch(`/api/projects/${encodeURIComponent(projectId)}/proposals/${encodeURIComponent(activeProposal.id)}`, { method: "POST", headers: { Authorization: `Bearer ${idToken}` } });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || "Could not create an editable copy.");
+      const copy = result.proposal as SavedProposal;
+      setProposals((current) => [copy, ...current]); setDraftId(copy.id); setActiveProposalId(copy.id);
+      setDraft({ title: copy.title, summary: copy.summary, scope: copy.scope, deliverables: copy.deliverables, timeline: copy.timeline, estimatedCost: copy.estimatedCost, assumptions: copy.assumptions });
+      setIsDirty(false); setShareUrl(""); setNotice("Editable copy created. Make your changes, save the draft, then share this new version.");
+    } catch (requestError) { setError(requestError instanceof Error ? requestError.message : "Could not create an editable copy."); }
+    finally { setSaving(false); }
+  };
+
   const copyShareUrl = async () => {
     try { await navigator.clipboard.writeText(shareUrl); setCopied(true); window.setTimeout(() => setCopied(false), 1800); }
     catch { setError("Could not copy the link. Select it and copy it manually."); }
@@ -243,6 +260,7 @@ export function ProposalWorkspace({ projects, onCreateProject }: { projects: Pro
           <article className="rounded-xl border border-slate-200 bg-white p-4 sm:p-5">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"><div className="flex items-center gap-3"><span className="flex size-9 items-center justify-center rounded-lg bg-orange-50 text-orange-600"><WandSparkles className="size-[17px]" /></span><div><h2 className="text-sm font-semibold text-slate-900">Proposal draft</h2><p className="mt-0.5 text-[11px] text-slate-500">Scope, deliverables, timeline, cost, and assumptions.</p></div></div>
               {previousFeedbackProposal && <Button onClick={() => void generate(previousFeedbackProposal.id)} disabled={generating || loadingProject || !brief.trim()} className="h-9 gap-2 px-3 text-[11px]">{generating ? <LoaderCircle className="size-3.5 animate-spin" /> : <RefreshCw className="size-3.5" />}Revise with feedback</Button>}
+              {activeProposal && activeProposal.status !== "draft" && <Button onClick={() => void makeEditableCopy()} disabled={saving || generating || loadingProject} variant="outline" className="h-9 gap-2 px-3 text-[11px]"><FileText className="size-3.5" />Edit a copy</Button>}
             </div>
 
             {(() => { const status = proposalStatusDetails(activeProposal?.status ?? null); const StatusIcon = status.icon; return <div className={`mt-4 flex items-start gap-3 rounded-xl border px-3.5 py-3 ${status.style}`} role="status"><StatusIcon className="mt-0.5 size-4 shrink-0" /><div className="min-w-0"><p className="text-xs font-semibold">{status.title}{activeProposal ? ` · v${activeProposal.version}` : ""}</p><p className="mt-1 text-[10px] leading-4 opacity-80">{status.detail}</p></div></div>; })()}
@@ -262,10 +280,11 @@ export function ProposalWorkspace({ projects, onCreateProject }: { projects: Pro
               </div>
               {error && <p role="alert" className="mt-3 flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 p-3 text-xs text-red-700"><CircleAlert className="size-4 shrink-0" />{error}</p>}
               {notice && <p role="status" className="mt-3 text-xs text-emerald-700">{notice}</p>}
+              <p className="mt-3 text-[10px] text-slate-500">Draft versions are editable. Saving keeps your manual changes; sharing sends the saved version for client approval.</p>
               <div className="mt-4 flex flex-wrap gap-2 border-t border-slate-100 pt-4">
                 <Button onClick={() => void generate()} disabled={generating || loadingProject || !brief.trim()} className="h-9 gap-2 px-3 text-[11px]">{generating ? <LoaderCircle className="size-3.5 animate-spin" /> : <Sparkles className="size-3.5" />}{generating ? "Drafting proposal…" : draftId ? "Regenerate draft" : "Draft proposal"}</Button>
-                {draftId && canEdit && isDirty && <Button onClick={() => void saveDraft()} disabled={saving} variant="outline" className="h-9 gap-2 px-3 text-[11px]">{saving ? <LoaderCircle className="size-3.5 animate-spin" /> : <Check className="size-3.5" />}Save draft</Button>}
-                {draftId && (currentDraft?.status === "draft" || currentDraft?.status === "shared") && <Button onClick={() => void share()} disabled={sharing || saving || !draft.title.trim()} variant="outline" className="h-9 gap-2 px-3 text-[11px]">{sharing ? <LoaderCircle className="size-3.5 animate-spin" /> : <Send className="size-3.5" />}{currentDraft.status === "shared" ? "Create fresh share link" : "Share for approval"}</Button>}
+                {draftId && canEdit && <Button onClick={() => void saveDraft()} disabled={saving || !isDirty} variant="outline" className="h-9 gap-2 px-3 text-[11px]">{saving ? <LoaderCircle className="size-3.5 animate-spin" /> : <Check className="size-3.5" />}Save draft</Button>}
+                {draftId && (currentDraft?.status === "draft" || currentDraft?.status === "shared") && <Button onClick={() => void share()} disabled={sharing || saving || !canShare} variant="outline" className="h-9 gap-2 px-3 text-[11px]">{sharing ? <LoaderCircle className="size-3.5 animate-spin" /> : <Send className="size-3.5" />}{currentDraft.status === "shared" ? "Create fresh share link" : "Share for approval"}</Button>}
                 {activeProposal?.status === "approved" && <Button onClick={() => downloadApprovedProposalPdf({ projectName: projects.find((item) => item.id === projectId)?.name ?? "Project", clientName: projects.find((item) => item.id === projectId)?.client ?? "Client", proposal: activeProposal })} className="h-9 gap-2 px-3 text-[11px]"><Download className="size-3.5" />Download approved PDF</Button>}
                 {activeProposal && <span className="inline-flex h-9 items-center rounded-lg bg-slate-100 px-3 text-[10px] font-medium text-slate-600">Version {activeProposal.version} · {statusLabel(activeProposal.status)}</span>}
               </div>

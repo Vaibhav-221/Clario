@@ -16,6 +16,7 @@ interface DashboardState {
   searchValue: string;
   onSearchChange: (value: string) => void;
   onCreateProject: () => void;
+  onDeleteProject: (projectId: string) => Promise<void>;
   onNavigate: (page: PageKey) => void;
 }
 
@@ -68,6 +69,16 @@ export function ClarioWorkspace({ children }: { children: ReactNode }) {
     );
   }, [uid]);
 
+  const deleteProject = async (projectId: string) => {
+    if (!user) throw new Error("Sign in again before deleting a project.");
+    const response = await fetch(`/api/projects/${encodeURIComponent(projectId)}`, {
+      method: "DELETE",
+      headers: { Authorization: `Bearer ${await user.getIdToken()}` },
+    });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error || "Could not delete this project.");
+  };
+
   const createProject = async (newProject: NewProject) => {
     if (!user) throw new Error("Sign in again before creating a project.");
     await createFirestoreProject(user.uid, newProject);
@@ -76,6 +87,7 @@ export function ClarioWorkspace({ children }: { children: ReactNode }) {
     router.push(pagePaths.projects);
   };
   const logoutFromWorkspace = async () => {
+    if (!window.confirm("Are you sure you want to log out of Clario?")) return;
     setLogoutError("");
     setLoggingOut(true);
     try {
@@ -96,6 +108,7 @@ export function ClarioWorkspace({ children }: { children: ReactNode }) {
         searchValue,
         onSearchChange: setSearchValue,
         onCreateProject: () => setCreateOpen(true),
+        onDeleteProject: deleteProject,
         onNavigate: navigate,
       }}
     >

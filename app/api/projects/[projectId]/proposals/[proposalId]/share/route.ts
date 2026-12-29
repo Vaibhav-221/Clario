@@ -25,6 +25,10 @@ export async function POST(request: Request, { params }: { params: Promise<{ pro
     if (proposal.data()?.status !== "draft" && proposal.data()?.status !== "shared") {
       return NextResponse.json({ error: "Only a draft or awaiting-client proposal can be shared." }, { status: 409 });
     }
+    const content = proposal.data()!;
+    if (![content.title, content.summary, content.scope, content.timeline, content.estimatedCost].every((value) => typeof value === "string" && value.trim()) || !Array.isArray(content.deliverables) || !content.deliverables.some((item) => typeof item === "string" && item.trim())) {
+      return NextResponse.json({ error: "Complete the proposal title, summary, scope, deliverables, timeline, cost, and assumptions before sharing." }, { status: 400 });
+    }
 
     const token = createClientToken();
     const tokenHash = hashClientToken(token);

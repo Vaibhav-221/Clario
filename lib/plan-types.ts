@@ -1,5 +1,5 @@
 export type Task = { id: string; title: string; status: "pending" | "in_progress" | "done"; hours?: number; after?: string };
-export type Phase = { id: string; title: string; tasks: Task[]; acknowledged?: boolean; changeId?: string; due?: string };
+export type Phase = { id: string; title: string; tasks: Task[]; completed?: boolean; acknowledged?: boolean; changeId?: string; due?: string };
 export type Comment = { id: string; phaseId: string; from: "client" | "developer"; text: string; at: number };
 
 export type Change = {
@@ -27,7 +27,7 @@ export const statusLabels: Record<Task["status"], string> = { pending: "Pending"
 
 export const changeCost = (change: Change) => rupees((change.hours ?? 0) * (change.rate ?? 0));
 
-export const isComplete = (phase: Phase) => phase.tasks.length > 0 && phase.tasks.every((t) => t.status === "done");
+export const isComplete = (phase: Phase) => phase.completed ?? (phase.tasks.length > 0 && phase.tasks.every((t) => t.status === "done"));
 export const phaseHours = (phase: Phase) => (phase.changeId ? 0 : phase.tasks.reduce((sum, t) => sum + (t.hours ?? 0), 0));
 export const rupees = (amount: number) => `₹${Math.round(amount).toLocaleString("en-IN")}`;
 export const phaseState = (phase: Phase) =>
@@ -44,7 +44,7 @@ export function addDays(date: string, days: number): string {
 }
 
 export function progressOf(phases: Phase[]) {
-  const done = phases.flatMap((p) => (p.tasks.length ? p.tasks.map((t) => t.status === "done") : [false]));
+  const done = phases.flatMap((p) => (p.tasks.length ? p.tasks.map((t) => p.completed === true || (p.completed === undefined && t.status === "done")) : [p.completed === true]));
   return done.length ? Math.floor((done.filter(Boolean).length / done.length) * 100) : 0;
 }
 

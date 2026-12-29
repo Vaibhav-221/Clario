@@ -29,7 +29,7 @@ export function DashboardOverviewPage() {
 }
 
 export function DashboardProjectsPage() {
-  const { projects, projectsLoading, searchValue, onSearchChange, onCreateProject } =
+  const { projects, projectsLoading, searchValue, onSearchChange, onCreateProject, onDeleteProject } =
     useDashboardState();
   return (
     <ProjectsPage
@@ -38,6 +38,7 @@ export function DashboardProjectsPage() {
       searchValue={searchValue}
       onSearchChange={onSearchChange}
       onCreateProject={onCreateProject}
+      onDeleteProject={onDeleteProject}
     />
   );
 }

@@ -6,6 +6,7 @@ import {
   FolderKanban,
   MoreHorizontal,
   Plus,
+  Trash2,
   Sparkles,
   Target,
   WandSparkles,
@@ -203,7 +204,7 @@ export function Overview({
   );
 }
 
-export function ProjectRow({ project }: { project: Project }) {
+export function ProjectRow({ project, onDelete }: { project: Project; onDelete?: () => void }) {
   return (
     <tr className="border-b border-slate-100 last:border-0">
       <td className="px-6 py-4">
@@ -253,7 +254,7 @@ export function ProjectRow({ project }: { project: Project }) {
       </td>
       <td className="px-4 py-4 text-[11px] text-slate-500">{project.updated}</td>
       <td className="px-4 py-4">
-        <details className="relative">
+        {onDelete && <details className="relative">
           <summary
             aria-label={`Actions for ${project.name}`}
             className="flex size-7 cursor-pointer list-none items-center justify-center rounded-md text-slate-400 hover:bg-slate-100 [&::-webkit-details-marker]:hidden"
@@ -261,11 +262,11 @@ export function ProjectRow({ project }: { project: Project }) {
             <MoreHorizontal className="size-4" />
           </summary>
           <div className="absolute right-0 top-8 z-10 w-36 rounded-lg border border-slate-200 bg-white p-1 shadow-lg">
-            <span className="block px-2 py-1.5 text-[11px] text-slate-500">
-              Project options
-            </span>
+            <button type="button" onClick={() => { if (window.confirm(`Delete “${project.name}”? This permanently removes its proposal, analysis, and plan data.`)) onDelete(); }} className="flex w-full cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-left text-[11px] text-red-600 hover:bg-red-50">
+              <Trash2 className="size-3.5" /> Delete project
+            </button>
           </div>
-        </details>
+        </details>}
       </td>
     </tr>
   );

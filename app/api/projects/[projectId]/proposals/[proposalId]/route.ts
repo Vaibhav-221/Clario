@@ -7,9 +7,9 @@ const limits = { title: 120, summary: 2000, scope: 8000, timeline: 1000, estimat
 function isProposalDraft(value: unknown): value is ProposalDraft {
   if (!value || typeof value !== "object") return false;
   const proposal = value as Record<string, unknown>;
-  return Object.entries(limits).every(([field, limit]) => typeof proposal[field] === "string" && (proposal[field] as string).trim().length > 0 && (proposal[field] as string).length <= limit) &&
-    Array.isArray(proposal.deliverables) && proposal.deliverables.length > 0 && proposal.deliverables.length <= 20 &&
-    proposal.deliverables.every((item) => typeof item === "string" && item.trim().length > 0 && item.length <= 500);
+  return Object.entries(limits).every(([field, limit]) => typeof proposal[field] === "string" && (proposal[field] as string).length <= limit) &&
+    Array.isArray(proposal.deliverables) && proposal.deliverables.length <= 20 &&
+    proposal.deliverables.every((item) => typeof item === "string" && item.length <= 500);
 }
 
 export async function PATCH(request: Request, { params }: { params: Promise<{ projectId: string; proposalId: string }> }) {
@@ -39,5 +39,33 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ pr
   } catch (error) {
     console.error("Proposal save failed", error instanceof Error ? error.name : "unknown error");
     return NextResponse.json({ error: "Clario could not save this proposal." }, { status: 503 });
+  }
+}
+
+export async function POST(request: Request, { params }: { params: Promise<{ projectId: string; proposalId: string }> }) {
+  const match = request.headers.get("authorization")?.match(/^Bearer (.+)$/i);
+  if (!match || !isFirebaseAdminConfigured()) return NextResponse.json({ error: "Sign in to create an editable copy." }, { status: 401 });
+  let uid: string;
+  try { uid = await verifyFirebaseIdToken(match[1]); }
+  catch { return NextResponse.json({ error: "Your session is invalid. Sign in again." }, { status: 401 }); }
+  const { projectId, proposalId } = await params;
+  if (!/^[A-Za-z0-9_-]{1,128}$/.test(projectId) || !/^[A-Za-z0-9_-]{1,128}$/.test(proposalId)) return NextResponse.json({ error: "Proposal not found." }, { status: 404 });
+  try {
+    const db = getAdminFirestore();
+    const projectRef = db.collection("projects").doc(projectId);
+    const project = await projectRef.get();
+    if (!project.exists || project.data()?.ownerUid !== uid) return NextResponse.json({ error: "Proposal not found." }, { status: 404 });
+    const source = await projectRef.collection("proposals").doc(proposalId).get();
+    if (!source.exists || source.data()?.ownerUid !== uid) return NextResponse.json({ error: "Proposal not found." }, { status: 404 });
+    const latest = await projectRef.collection("proposals").orderBy("version", "desc").limit(1).get();
+    const now = new Date();
+    const data = source.data()!;
+    const ref = projectRef.collection("proposals").doc();
+    const draft = { title: String(data.title ?? ""), summary: String(data.summary ?? ""), scope: String(data.scope ?? ""), deliverables: Array.isArray(data.deliverables) ? data.deliverables : [], timeline: String(data.timeline ?? ""), estimatedCost: String(data.estimatedCost ?? ""), assumptions: String(data.assumptions ?? ""), projectId, ownerUid: uid, version: (latest.docs[0]?.data().version ?? 0) + 1, status: "draft", feedback: data.feedback ?? null, createdAt: now, updatedAt: now, publishedAt: null, decidedAt: null };
+    await ref.create(draft);
+    return NextResponse.json({ proposal: { ...draft, id: ref.id, createdAt: now.toISOString(), updatedAt: now.toISOString() } }, { headers: { "Cache-Control": "no-store" } });
+  } catch (error) {
+    console.error("Proposal copy failed", error instanceof Error ? error.name : "unknown error");
+    return NextResponse.json({ error: "Clario could not create an editable proposal copy." }, { status: 503 });
   }
 }

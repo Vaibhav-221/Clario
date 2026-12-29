@@ -7,6 +7,7 @@ import {
   Filter,
   MessageCircle,
   Plus,
+  Trash2,
   Search,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -21,12 +22,14 @@ export function ProjectsPage({
   searchValue,
   onSearchChange,
   onCreateProject,
+  onDeleteProject,
 }: {
   projects: Project[];
   projectsLoading: boolean;
   searchValue: string;
   onSearchChange: (value: string) => void;
   onCreateProject: () => void;
+  onDeleteProject: (projectId: string) => Promise<void>;
 }) {
   const [filter, setFilter] = useState<"All" | ProjectStatus>("All");
   const filteredProjects = useMemo(() => {
@@ -95,7 +98,9 @@ export function ProjectsPage({
           </div>
         </div>
         {projectsLoading ? (
-          <EmptyState title="Loading projects" detail="Your saved projects are being loaded." />
+          <div aria-label="Loading projects" aria-busy="true" className="animate-pulse space-y-4 p-5">
+            {[0, 1, 2, 3].map((item) => <div key={item} className="flex items-center gap-4 border-b border-slate-100 py-3 last:border-0"><span className="size-10 rounded-lg bg-slate-100" /><div className="flex-1 space-y-2"><div className="h-3 w-2/5 rounded bg-slate-100" /><div className="h-2.5 w-1/4 rounded bg-slate-100" /></div><div className="h-6 w-20 rounded-full bg-slate-100" /></div>)}
+          </div>
         ) : filteredProjects.length > 0 ? (
           <>
             <div className="hidden overflow-x-auto md:block">
@@ -111,7 +116,7 @@ export function ProjectsPage({
                 </thead>
                 <tbody>
                   {filteredProjects.map((project) => (
-                    <ProjectRow key={project.id} project={project} />
+                    <ProjectRow key={project.id} project={project} onDelete={() => { void onDeleteProject(project.id).catch((error: Error) => window.alert(error.message)); }} />
                   ))}
                 </tbody>
               </table>
@@ -128,7 +133,12 @@ export function ProjectsPage({
                         {project.client} · {project.category}
                       </p>
                     </div>
-                    <StatusBadge status={project.status} />
+                    <div className="flex shrink-0 items-center gap-2">
+                      <StatusBadge status={project.status} />
+                      <button type="button" aria-label={`Delete ${project.name}`} onClick={() => { if (window.confirm(`Delete “${project.name}”? This permanently removes its proposal, analysis, and plan data.`)) void onDeleteProject(project.id).catch((error: Error) => window.alert(error.message)); }} className="inline-flex size-8 items-center justify-center rounded-lg text-slate-400 transition hover:bg-red-50 hover:text-red-600">
+                        <Trash2 className="size-4" />
+                      </button>
+                    </div>
                   </div>
                   <div className="flex items-center justify-between text-[11px] text-slate-500">
                     <span>{project.progress}% complete</span>

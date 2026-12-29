@@ -35,7 +35,8 @@ function Inbox({ projectId }: { projectId: string }) {
   useEffect(load, [projectId, user]);
   useAutoRefresh(load);
 
-  if (!data) return <p className="text-sm text-slate-500">{error || "Loading…"}</p>;
+  if (!data && error) return <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700"><p role="alert">{error}</p><Button variant="outline" className="mt-3" onClick={load}>Try again</Button></div>;
+  if (!data) return <div aria-label="Loading client feedback" aria-busy="true" className="animate-pulse grid gap-4 xl:grid-cols-2"><div className="h-32 rounded-xl bg-slate-100"/><div className="rounded-xl border border-slate-200 bg-white p-5"><div className="h-5 w-36 rounded bg-slate-100"/><div className="mt-4 space-y-3">{[0,1,2].map((item)=><div key={item} className="h-16 rounded-lg bg-slate-100"/>)}</div></div>{error && <p role="alert" className="text-sm text-red-600">{error}</p>}</div>;
   if (!data.saved) return <p className="text-sm text-slate-500">Save the project plan first.</p>;
 
   const commentsFor = (phaseId: string) => data.comments.filter((c) => c.phaseId === phaseId);
