@@ -9,7 +9,7 @@ import { draftPlan } from "@/lib/gemini/plan-draft";
 import { generateCodingPrompt } from "@/lib/gemini/prompt";
 import { cleanPhases, newComment } from "@/lib/plan";
 import { dependencyProblem, isComplete, progressOf, type Phase } from "@/lib/plan-types";
-import { json } from "@/lib/proposal";
+import { json } from "@/lib/http";
 import { createRateLimiter } from "@/lib/rate-limit";
 import { consumeAiCredit } from "@/lib/usage";
 

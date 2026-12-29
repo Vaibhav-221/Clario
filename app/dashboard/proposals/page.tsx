@@ -1,10 +1,5 @@
-import { Suspense } from "react";
-import { ProposalEditor } from "@/components/proposals/proposal-editor";
+import { DashboardProposalsPage } from "@/components/clario/dashboard-route-pages";
 
 export default function ProposalsPage() {
-  return (
-    <Suspense>
-      <ProposalEditor />
-    </Suspense>
-  );
+  return <DashboardProposalsPage />;
 }

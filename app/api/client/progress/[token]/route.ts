@@ -4,7 +4,7 @@ import { getAdminFirestore, isFirebaseAdminConfigured } from "@/lib/firebase/adm
 import { decideChange, requestChange, resubmitChange } from "@/lib/changes";
 import { newComment } from "@/lib/plan";
 import { addDays, isComplete, progressOf, type Change, type Phase } from "@/lib/plan-types";
-import { json } from "@/lib/proposal";
+import { json } from "@/lib/http";
 
 type Context = { params: Promise<{ token: string }> };
 const unavailable = () => json({ error: "This link is invalid or expired." }, 404);
