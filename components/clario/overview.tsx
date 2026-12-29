@@ -43,14 +43,8 @@ export function Overview({
             YOUR WORKSPACE AT A GLANCE
           </p>
           <h2 className="text-[26px] font-semibold tracking-[-0.04em] text-slate-900 sm:text-[30px]">
-            Welcome back, {developerName}{" "}
-            <span aria-hidden="true" className="text-[25px]">
-              👋
-            </span>
+            {developerName}
           </h2>
-          <p className="mt-1.5 text-sm text-slate-500">
-            Here&apos;s what&apos;s happening with your projects today.
-          </p>
         </div>
         <Button
           onClick={onCreateProject}

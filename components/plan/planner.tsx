@@ -11,7 +11,7 @@ import { ApprovalGate, field, Panel } from "./ui";
 import { ProjectPicker, usePlanApi } from "./use-plan";
 
 export function Planner() {
-  return <ProjectPicker eyebrow="Delivery" title="Project Planner" description="Turn the client-approved proposal into ordered phases and track delivery.">
+  return <ProjectPicker eyebrow="Delivery" title="Project Planner">
     {(id) => <Plan projectId={id} />}
   </ProjectPicker>;
 }
@@ -35,13 +35,17 @@ function Plan({ projectId }: { projectId: string }) {
   const [busy, setBusy] = useState("");
   const [copied, setCopied] = useState(false);
   const [approvalRequired, setApprovalRequired] = useState(false);
+  const [proposalId, setProposalId] = useState("");
+  const [proposalVersion, setProposalVersion] = useState(0);
+  const [proposalFingerprint, setProposalFingerprint] = useState("");
+  const [proposalChanged, setProposalChanged] = useState(false);
 
   const load = () => {
     if (!user) return;
     setApprovalRequired(false);
     setMessage("");
     void call("GET")
-      .then((result) => { setPhases(result.phases); setRevision(result.revision); setDirty(false); setUrl(""); })
+      .then((result) => { setPhases(result.phases); setRevision(result.revision); setDirty(false); setUrl(""); setProposalId(result.proposalId); setProposalVersion(result.proposalVersion); setProposalFingerprint(result.proposalFingerprint); setProposalChanged(Boolean(result.proposalChanged)); })
       .catch((error: Error & { status?: number }) => {
         if (error.status === 409) { setPhases(null); setApprovalRequired(true); return; }
         setMessage(error.message);
@@ -60,11 +64,15 @@ function Plan({ projectId }: { projectId: string }) {
   const change = (next: Phase[]) => { setPhases(next); setDirty(true); setMessage(""); };
   const run = async (name: string, action: () => Promise<void>) => {
     setBusy(name); setMessage("");
-    try { await action(); } catch (error) { setMessage((error as Error).message); }
+    try { await action(); } catch (error) {
+      const requestError = error as Error & { status?: number };
+      if (requestError.status === 409 && requestError.message.toLowerCase().includes("proposal changed")) setProposalChanged(true);
+      setMessage(requestError.message);
+    }
     finally { setBusy(""); }
   };
   const save = async (next: Phase[]) => {
-    const result = await call("PUT", { phases: next, revision });
+    const result = await call("PUT", { phases: next, revision, proposalId, proposalVersion, proposalFingerprint });
     setPhases(result.phases); setRevision(result.revision); setDirty(false);
     return result.phases as Phase[];
   };
@@ -72,8 +80,8 @@ function Plan({ projectId }: { projectId: string }) {
     if (phases?.length && !window.confirm("Replace the current phase plan with a new breakdown from the approved proposal?")) return;
     void run("draft", async () => {
       const result = await call("POST", { action: "draft" });
-      setPhases(result.phases); setDirty(true); setUrl("");
-      setMessage("The approved proposal is now broken into phases. Review and save the plan.");
+      setPhases(result.phases); setProposalId(result.proposalId); setProposalVersion(result.proposalVersion); setProposalFingerprint(result.proposalFingerprint); setProposalChanged(false); setDirty(true); setUrl("");
+      setMessage(result.notice || "The approved proposal is now broken into phases. Review and save the plan.");
     });
   };
   const markPhaseComplete = (phaseId: string) => {
@@ -97,7 +105,7 @@ function Plan({ projectId }: { projectId: string }) {
 
   return <div className="space-y-4">
     <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]">
-      <Panel title={`Plan builder · ${phases.length} ${phases.length === 1 ? "phase" : "phases"}`} detail="Build from the client-approved scope, then review the phases and tasks before sharing progress." action={<Button disabled={Boolean(busy)} onClick={draft} className="h-9 gap-2 bg-orange-500 px-3 text-xs font-semibold text-[#111] hover:bg-orange-400"><Sparkles className="size-3.5"/>{busy === "draft" ? "Building phases…" : phases.length ? "Rebuild from proposal" : "Build phases from proposal"}</Button>}>
+      <Panel title={`Plan builder · ${phases.length} ${phases.length === 1 ? "phase" : "phases"}`} detail="Build from the client-approved scope, then review the phases and tasks before sharing progress." action={(phases.length === 0 || proposalChanged) ? <Button disabled={Boolean(busy)} onClick={draft} className="h-9 gap-2 bg-orange-500 px-3 text-xs font-semibold text-[#111] hover:bg-orange-400"><Sparkles className="size-3.5"/>{busy === "draft" ? "Syncing phases…" : proposalChanged ? "Sync proposal changes" : "Build phases from proposal"}</Button> : undefined}>
         <div className="space-y-3">
           {!phases.length && <div className="rounded-xl border border-dashed border-orange-200 bg-orange-50/60 p-5"><h3 className="text-sm font-semibold text-slate-900">Start with the approved scope</h3><p className="mt-1 text-xs leading-5 text-slate-600">Clario will organize the approved proposal into a practical sequence of phases and tasks. You can edit every item before saving.</p></div>}
           <fieldset disabled={Boolean(busy)} className="space-y-3">

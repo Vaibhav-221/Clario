@@ -3,8 +3,7 @@ import { CLIENT_LINK_TTL_MS, createClientToken, hashClientToken, readJsonBody } 
 import { getAdminFirestore, isFirebaseAdminConfigured, verifyFirebaseIdToken } from "@/lib/firebase/admin";
 import { getApprovedProposal } from "@/lib/approved-proposal";
 import { answerChange } from "@/lib/changes";
-import { aiErrorMessage } from "@/lib/gemini/errors";
-import { draftPlan } from "@/lib/gemini/plan-draft";
+import { draftPlan, fallbackPlan } from "@/lib/gemini/plan-draft";
 import { cleanPhases, newComment } from "@/lib/plan";
 import { isComplete, progressOf, type Phase } from "@/lib/plan-types";
 import { json } from "@/lib/http";
@@ -40,15 +39,18 @@ export async function GET(request: Request, context: Context) {
   const access = await load(request, context);
   if (access instanceof Response) return access;
   const saved = (await access.ref.get()).data();
-  if (saved) return json({ phases: saved.phases, comments: saved.comments ?? [], changes: saved.changes ?? [], revision: saved.revision ?? 0, saved: true });
-  return json({ phases: [], comments: [], changes: [], revision: 0, saved: false });
+  const proposalChanged = Boolean(saved && (saved.approvedProposalId !== access.proposal.proposalId || Number(saved.approvedProposalVersion ?? -1) !== access.proposal.version || saved.approvedProposalFingerprint !== access.proposal.fingerprint));
+  const proposalMeta = { proposalId: access.proposal.proposalId, proposalVersion: access.proposal.version, proposalFingerprint: access.proposal.fingerprint, proposalChanged };
+  if (saved) return json({ phases: saved.phases, comments: saved.comments ?? [], changes: saved.changes ?? [], revision: saved.revision ?? 0, saved: true, ...proposalMeta });
+  return json({ phases: [], comments: [], changes: [], revision: 0, saved: false, ...proposalMeta });
 }
 
 export async function PUT(request: Request, context: Context) {
   const access = await load(request, context);
   if (access instanceof Response) return access;
   const { db, ref, projectRef, project, uid, projectId } = access;
-  const body = (await readJsonBody(request, 262_144)) as { phases?: unknown; revision?: unknown } | null;
+  const body = (await readJsonBody(request, 262_144)) as { phases?: unknown; revision?: unknown; proposalId?: unknown; proposalVersion?: unknown; proposalFingerprint?: unknown } | null;
+  if (body?.proposalId !== access.proposal.proposalId || Number(body?.proposalVersion) !== access.proposal.version || body?.proposalFingerprint !== access.proposal.fingerprint) return json({ error: "The approved proposal changed. Sync the planner with the latest proposal before saving." }, 409);
   const phases = cleanPhases(body?.phases);
   if (!phases.length) return json({ error: "Add at least one phase." }, 400);
 
@@ -68,6 +70,9 @@ export async function PUT(request: Request, context: Context) {
         ownerUid: uid,
         projectId,
         projectName: String(project.name ?? "Project"),
+        approvedProposalId: access.proposal.proposalId,
+        approvedProposalVersion: access.proposal.version,
+        approvedProposalFingerprint: access.proposal.fingerprint,
         clientName: String(project.client ?? "Client"),
         phases: next,
         comments: current?.comments ?? [],
@@ -96,13 +101,22 @@ export async function POST(request: Request, context: Context) {
   }
 
   if (body?.action === "draft") {
-    if (isDraftLimited(access.uid)) return json({ error: "Wait a minute before asking the AI again." }, 429);
+    const projectName = String(access.project.name ?? "Project");
+    const makeFallbackResponse = () => json({
+      phases: fallbackPlan(projectName, access.proposal),
+      proposalId: access.proposal.proposalId,
+      proposalVersion: access.proposal.version,
+      proposalFingerprint: access.proposal.fingerprint,
+      source: "proposal-fallback",
+      notice: "Gemini is unavailable or at its usage limit. Clario created a starter plan from the approved proposal; review it before saving.",
+    });
+    if (isDraftLimited(access.uid)) return makeFallbackResponse();
     try {
-      if (!(await consumeAiCredit(access.uid))) return json({ error: "Daily AI limit reached. Try again tomorrow." }, 429);
-      return json({ phases: await draftPlan(String(access.project.name ?? "Project"), access.proposal) });
+      if (!(await consumeAiCredit(access.uid))) return makeFallbackResponse();
+      return json({ phases: await draftPlan(projectName, access.proposal), proposalId: access.proposal.proposalId, proposalVersion: access.proposal.version, proposalFingerprint: access.proposal.fingerprint, source: "gemini" });
     } catch (error) {
       console.error("Plan drafting failed", error instanceof Error ? error.name : "unknown error");
-      return json({ error: aiErrorMessage(error, "Clario couldn’t draft a plan right now. Please try again.") }, 503);
+      return makeFallbackResponse();
     }
   }
 

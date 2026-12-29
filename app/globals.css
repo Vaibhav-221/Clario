@@ -661,3 +661,25 @@
     transition-duration: 0.01ms !important;
   }
 }
+
+/* High-contrast workflow states: keep these ahead of dashboard theme utilities. */
+.dashboard-theme .proposal-status-capsule {
+  background-color: #f97316 !important;
+  border-color: #f97316 !important;
+  color: #111111 !important;
+}
+
+.dashboard-theme .planner-approval-gate {
+  background: #1c1c1c !important;
+  border-color: #3a3a3a !important;
+}
+
+.dashboard-theme .planner-approval-gate-icon,
+.dashboard-theme .planner-approval-gate-link {
+  background-color: #f97316 !important;
+  color: #111111 !important;
+}
+
+.dashboard-theme .planner-approval-gate-link:hover {
+  background-color: #fb923c !important;
+}

@@ -12,7 +12,7 @@ const tabs = [["action", "Needs you"], ["all", "Everything"]] as const;
 
 export function Feedback() {
   return (
-    <ProjectPicker eyebrow="Client collaboration" title="Client Feedback" description="Answer comments and handle scope changes in one place.">
+    <ProjectPicker eyebrow="Client collaboration" title="Client Feedback">
       {(id) => <Inbox projectId={id} />}
     </ProjectPicker>
   );

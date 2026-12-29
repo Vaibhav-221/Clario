@@ -55,7 +55,6 @@ export function ProjectsPage({
       <PageHeading
         eyebrow="WORKSPACE"
         title="My projects"
-        description="One place to keep every client engagement moving."
         action={
           <Button onClick={onCreateProject} className="h-10 gap-2 px-4">
             <Plus className="size-4" />
@@ -181,7 +180,6 @@ export function ProposalsPage() {
       <PageHeading
         eyebrow="CLIENT ALIGNMENT"
         title="Proposals"
-        description="Share clear scope, pricing, and expectations with clients."
       />
       <section className="rounded-xl border border-slate-200 bg-white">
         <EmptyState
@@ -199,7 +197,6 @@ export function PlannerPage() {
       <PageHeading
         eyebrow="DELIVERY WORKSPACE"
         title="Project planner"
-        description="Turn approved scope into phases, tasks, and progress."
       />
       <section className="rounded-xl border border-slate-200 bg-white">
         <EmptyState
@@ -217,7 +214,6 @@ export function FeedbackPage() {
       <PageHeading
         eyebrow="CLIENT COLLABORATION"
         title="Client feedback"
-        description="Keep decisions, clarifications, and change requests in context."
       />
       <section className="rounded-xl border border-slate-200 bg-white">
         <EmptyState
@@ -242,7 +238,6 @@ export function SettingsPage() {
       <PageHeading
         eyebrow="ACCOUNT"
         title="Settings"
-        description="Your developer account details."
       />
       <section className="max-w-3xl rounded-xl border border-slate-200 bg-white p-5">
         <h2 className="text-sm font-semibold text-slate-900">Your profile</h2>
@@ -272,7 +267,6 @@ export function HelpPage({
       <PageHeading
         eyebrow="WE’RE HERE TO HELP"
         title="Help & support"
-        description="A few helpful starting points for your Clario workspace."
       />
       <div className="grid max-w-4xl gap-4 sm:grid-cols-2">
         <article className="rounded-xl border border-slate-200 bg-white p-5">
@@ -320,12 +314,10 @@ export function HelpPage({
 function PageHeading({
   eyebrow,
   title,
-  description,
   action,
 }: {
   eyebrow: string;
   title: string;
-  description: string;
   action?: React.ReactNode;
 }) {
   return (
@@ -337,7 +329,6 @@ function PageHeading({
         <h1 className="text-[27px] font-semibold tracking-[-0.04em] text-slate-900">
           {title}
         </h1>
-        <p className="mt-1.5 text-sm text-slate-500">{description}</p>
       </div>
       {action}
     </section>

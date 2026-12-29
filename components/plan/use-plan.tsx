@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useAuth } from "@/components/auth/auth-provider";
 import { useDashboardState } from "@/components/clario/workspace";
 
-export function ProjectPicker({ eyebrow, title, description, children }: { eyebrow: string; title: string; description: string; children: (projectId: string) => ReactNode }) {
+export function ProjectPicker({ eyebrow, title, children }: { eyebrow: string; title: string; children: (projectId: string) => ReactNode }) {
   const { projects, projectsLoading } = useDashboardState();
   const [selected, setSelected] = useState("");
   const projectId = projects.some((p) => p.id === selected) ? selected : (projects[0]?.id ?? "");
@@ -14,7 +14,6 @@ export function ProjectPicker({ eyebrow, title, description, children }: { eyebr
         <div>
           <p className="mb-2 text-[10px] font-semibold uppercase tracking-[0.12em] text-indigo-600">{eyebrow}</p>
           <h1 className="text-2xl font-semibold text-slate-900">{title}</h1>
-          <p className="mt-1 text-sm text-slate-500">{description}</p>
         </div>
         {projectId && (
           <label className="text-xs font-medium text-slate-600 sm:w-80">Project

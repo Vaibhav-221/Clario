@@ -27,11 +27,12 @@ function statusLabel(status: SavedProposal["status"]) {
 }
 
 function proposalStatusDetails(status: SavedProposal["status"] | null) {
-  if (status === "approved") return { title: "Approved by client", detail: "The client accepted this proposal.", icon: CheckCircle2, style: "border-emerald-200 bg-emerald-50 text-emerald-800" };
-  if (status === "changes_requested") return { title: "Changes requested", detail: "Client feedback is ready. Revise this version and share the next one for review.", icon: CircleAlert, style: "border-orange-200 bg-orange-50 text-orange-800" };
-  if (status === "shared") return { title: "Awaiting client review", detail: "This proposal is with the client. Their decision will appear here automatically.", icon: Clock3, style: "border-orange-300 bg-orange-100 text-orange-900" };
-  if (status === "draft") return { title: "Draft in progress", detail: "Review the proposal, then share it when it is ready for the client.", icon: FileText, style: "border-slate-200 bg-slate-50 text-slate-700" };
-  return { title: "No proposal yet", detail: "Draft a proposal from the project brief and clarification answers.", icon: FileText, style: "border-slate-200 bg-slate-50 text-slate-700" };
+  const style = "proposal-status-capsule";
+  if (status === "approved") return { title: "Approved by client", detail: "The client accepted this proposal.", icon: CheckCircle2, style };
+  if (status === "changes_requested") return { title: "Changes requested", detail: "Client feedback is ready. Revise this version and share the next one for review.", icon: CircleAlert, style };
+  if (status === "shared") return { title: "Awaiting client review", detail: "This proposal is with the client. Their decision will appear here automatically.", icon: Clock3, style };
+  if (status === "draft") return { title: "Draft in progress", detail: "Review the proposal, then share it when it is ready for the client.", icon: FileText, style };
+  return { title: "No proposal yet", detail: "Draft a proposal from the project brief and clarification answers.", icon: FileText, style };
 }
 
 function proposalPayload(proposal: ProposalDraft) {
@@ -239,7 +240,7 @@ export function ProposalWorkspace({ projects, onCreateProject }: { projects: Pro
   return (
     <div className="space-y-5">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-        <div><p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-orange-500">CLIENT ALIGNMENT</p><h1 className="mt-1 text-2xl font-semibold tracking-tight text-slate-900">Proposals</h1><p className="mt-1 text-sm text-slate-500">Draft, share, and revise a proposal until your client approves it.</p></div>
+        <div><p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-orange-500">CLIENT ALIGNMENT</p><h1 className="mt-1 text-2xl font-semibold tracking-tight text-slate-900">Proposals</h1></div>
         <label className="block w-full text-xs font-medium text-slate-600 sm:max-w-sm">Project
           {projects.length ? <select value={projectId} onChange={(event) => { loadedProjectRef.current = ""; setSelectedProjectId(event.target.value); setLoadedProjectId(""); setBrief(""); setProposals([]); setActiveProposalId(""); setDraft(blankProposal); setDraftId(""); setShareUrl(""); setIncludeClientAnswers(false); setIsDirty(false); setError(""); }} className="mt-1.5 h-10 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-700 outline-none focus:border-orange-400 focus:ring-2 focus:ring-orange-100">{projects.map((item) => <option key={item.id} value={item.id}>{item.name} · {item.client}</option>)}</select> : <span className="mt-1.5 flex h-10 items-center justify-between rounded-lg border border-slate-200 bg-white px-3 text-slate-500">Create a project to begin<Button onClick={onCreateProject} className="h-7 gap-1 px-2 text-[10px]"><Plus className="size-3" />New</Button></span>}
         </label>
