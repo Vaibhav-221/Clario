@@ -54,6 +54,41 @@ function isText(value: unknown): value is string {
   return typeof value === "string" && value.trim().length > 0;
 }
 
+const normalize = (text: string) =>
+  text
+    .toLowerCase()
+    .replace(/[\u2018\u2019]/g, "'")
+    .replace(/[\u201c\u201d]/g, '"')
+    .replace(/\s+/g, " ")
+    .replace(/^[\s"'.,;:!?]+|[\s"'.,;:!?]+$/g, "");
+
+function isQuoted(evidence: string, sourceText: string): boolean {
+  const quote = normalize(evidence);
+  return quote.length > 0 && normalize(sourceText).includes(quote);
+}
+
+function hasUnmatchedEvidence(analysis: RequirementAnalysis, sourceText: string): boolean {
+  return [...analysis.confirmed, ...analysis.unclear].some((item) => !isQuoted(item.evidence, sourceText));
+}
+
+function demoteUnmatched(analysis: RequirementAnalysis, sourceText: string): RequirementAnalysis {
+  const why = "Clario could not find supporting words in the client's request.";
+  return {
+    ...analysis,
+    confirmed: analysis.confirmed.filter((item) => isQuoted(item.evidence, sourceText)),
+    unclear: analysis.unclear.filter((item) => isQuoted(item.evidence, sourceText)),
+    missing: [
+      ...analysis.missing,
+      ...analysis.confirmed
+        .filter((item) => !isQuoted(item.evidence, sourceText))
+        .map((item) => ({ topic: item.requirement, why, question: `Can you confirm whether you need this: ${item.requirement}?` })),
+      ...analysis.unclear
+        .filter((item) => !isQuoted(item.evidence, sourceText))
+        .map((item) => ({ topic: item.topic, why, question: item.question })),
+    ],
+  };
+}
+
 function validateAnalysis(value: unknown): RequirementAnalysis {
   if (!isRecord(value) || !isText(value.summary)) {
     throw new Error("Gemini returned an invalid analysis.");
@@ -77,7 +112,7 @@ function validateAnalysis(value: unknown): RequirementAnalysis {
   return value as unknown as RequirementAnalysis;
 }
 
-export async function analyzeRequirements(sourceText: string): Promise<RequirementAnalysis> {
+async function requestAnalysis(sourceText: string): Promise<RequirementAnalysis> {
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) throw new Error("Gemini is not configured.");
 
@@ -100,8 +135,7 @@ ${sourceText}
       responseMimeType: "application/json",
       responseJsonSchema: analysisSchema,
       thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
-      temperature: 0.2,
-      maxOutputTokens: 1600,
+      maxOutputTokens: 8192,
     },
   });
 
@@ -113,4 +147,11 @@ ${sourceText}
     throw new Error("Gemini returned an unreadable analysis.");
   }
   return validateAnalysis(parsed);
+}
+
+export async function analyzeRequirements(sourceText: string): Promise<RequirementAnalysis> {
+  const first = await requestAnalysis(sourceText);
+  if (!hasUnmatchedEvidence(first, sourceText)) return first;
+  const second = await requestAnalysis(sourceText).catch(() => first);
+  return demoteUnmatched(second, sourceText);
 }
