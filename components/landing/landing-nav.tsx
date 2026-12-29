@@ -34,12 +34,12 @@ export function LandingNav() {
           </span>
         </Link>
 
-        <nav aria-label="Main navigation" className="hidden items-center gap-7 lg:flex">
+        <nav aria-label="Main navigation" className="hidden items-center gap-0.5 rounded-full border border-white/[0.08] bg-white/[0.025] p-1.5 backdrop-blur-md lg:flex">
           {links.map((link) => (
             <a
               key={link.href}
               href={link.href}
-              className="text-[12px] text-[#a3a3a3] transition-colors hover:text-[#F5F5F0]"
+              className="rounded-full px-3 py-2 text-[11px] text-[#a3a3a3] transition-colors hover:bg-white/[0.06] hover:text-[#F5F5F0]"
             >
               {link.label}
             </a>
