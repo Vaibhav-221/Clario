@@ -139,14 +139,17 @@ export function ProposalWorkspace({ projects, onCreateProject }: { projects: Pro
         throw new Error(message);
       }
       if (!result || typeof result !== "object" || !("proposal" in result)) throw new Error("Proposal data was invalid.");
-      const saved = (result as { proposal: SavedProposal }).proposal;
+      const generated = result as { proposal: SavedProposal; source?: string };
+      const saved = generated.proposal;
       setDraft({ title: saved.title, summary: saved.summary, scope: saved.scope, deliverables: saved.deliverables, timeline: saved.timeline, estimatedCost: saved.estimatedCost, assumptions: saved.assumptions });
       setDraftId(saved.id);
       setActiveProposalId(saved.id);
       setProposals((current) => [saved, ...current]);
       setIsDirty(false);
       setShareUrl("");
-      setNotice("Proposal draft is ready. Review every section before sharing it.");
+      setNotice(generated.source === "starter"
+        ? "Gemini is temporarily unavailable. A starter draft based on your project details was saved; review it before sharing."
+        : "Proposal draft is ready. Review every section before sharing it.");
     } catch (requestError) {
       setError(requestError instanceof Error ? requestError.message : "Could not draft the proposal.");
     } finally {

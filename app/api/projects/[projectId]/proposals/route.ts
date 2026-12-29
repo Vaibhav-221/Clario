@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { Timestamp } from "firebase-admin/firestore";
-import { generateProposalDraft } from "@/lib/gemini/proposal";
+import { createProposalStarter, generateProposalDraft } from "@/lib/gemini/proposal";
 import { getAdminFirestore, isFirebaseAdminConfigured, verifyFirebaseIdToken } from "@/lib/firebase/admin";
 import { readJsonBody } from "@/lib/client-requirements";
 import type { ClientClarificationResponse, SavedProposal } from "@/lib/proposals/types";
@@ -121,7 +121,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ pro
       }
       revisionFeedback = String(previous.data()?.feedback ?? "");
     }
-    const proposal = await generateProposalDraft({
+    const proposalInput = {
       brief,
       analysisSummary: analysis?.ownerUid === uid && typeof analysis.analysis?.summary === "string" ? analysis.analysis.summary : "",
       confirmed: analysis?.ownerUid === uid && Array.isArray(analysis.analysis?.confirmed)
@@ -129,13 +129,29 @@ export async function POST(request: Request, { params }: { params: Promise<{ pro
       openQuestions: analysis?.ownerUid === uid ? extractOpenQuestions(analysis.analysis) : [],
       clientResponses,
       revisionFeedback,
-    });
+    };
+    let proposal;
+    let usedStarter = false;
+    try {
+      proposal = await generateProposalDraft(proposalInput);
+    } catch (generationError) {
+      const reason = generationError instanceof Error ? generationError.message : "";
+      if (!["PROPOSAL_GEMINI_TIMEOUT", "PROPOSAL_GEMINI_RATE_LIMIT", "PROPOSAL_GEMINI_SERVICE_UNAVAILABLE", "PROPOSAL_GEMINI_CONNECTION", "PROPOSAL_GEMINI_UNAVAILABLE"].includes(reason)) {
+        throw generationError;
+      }
+      proposal = createProposalStarter({ ...proposalInput, projectName: String(projectSnapshot.data()?.name ?? "Project") });
+      usedStarter = true;
+      console.warn("Proposal saved as a transparent starter draft after Gemini was unavailable", { reason });
+    }
     const latest = await projectRef.collection("proposals").orderBy("version", "desc").limit(1).get();
     const version = (latest.docs[0]?.data().version ?? 0) + 1;
     const proposalRef = projectRef.collection("proposals").doc();
     const now = Timestamp.now();
     await proposalRef.create({ ...proposal, projectId, ownerUid: uid, version, status: "draft", feedback: null, createdAt: now, updatedAt: now, publishedAt: null, decidedAt: null });
-    return NextResponse.json({ proposal: serializeProposal(proposalRef.id, { ...proposal, version, status: "draft", createdAt: now, updatedAt: now }, projectId) }, { headers: { "Cache-Control": "no-store" } });
+    return NextResponse.json({
+      proposal: serializeProposal(proposalRef.id, { ...proposal, version, status: "draft", createdAt: now, updatedAt: now }, projectId),
+      source: usedStarter ? "starter" : "gemini",
+    }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     const reason = error instanceof Error ? error.message : "unknown error";
     const failure = reason === "Gemini is not configured." || reason.startsWith("PROPOSAL_GEMINI_")
