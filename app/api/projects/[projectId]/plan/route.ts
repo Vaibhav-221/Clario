@@ -36,7 +36,7 @@ export async function GET(request: Request, context: Context) {
   if (saved) return json({ phases: saved.phases, comments: saved.comments ?? [], saved: true });
   const phases: Phase[] = String(access.proposal.content?.phases ?? "")
     .split("\n")
-    .map((line) => line.replace(/^[-*\d.\s]+/, "").trim())
+    .map((line) => line.replace(/^\s*(?:(?:[-*•]|\d{1,2}[.)](?!\d))\s*)+/, "").trim())
     .filter(Boolean)
     .slice(0, 20)
     .map((title) => ({ id: randomUUID(), title, tasks: [] }));
@@ -54,10 +54,11 @@ export async function PUT(request: Request, context: Context) {
   const result = await db.runTransaction(async (transaction) => {
     const current = (await transaction.get(ref)).data();
     // Keep the client's acknowledgement only while that phase stays complete.
-    const next = phases.map((phase) => ({
-      ...phase,
-      acknowledged: isComplete(phase) && Boolean((current?.phases as Phase[] | undefined)?.find((p) => p.id === phase.id)?.acknowledged),
-    }));
+    const next = phases.map((phase) => {
+      const before = (current?.phases as Phase[] | undefined)?.find((p) => p.id === phase.id);
+      const unchanged = phase.tasks.every((task) => before?.tasks.some((old) => old.id === task.id));
+      return { ...phase, acknowledged: isComplete(phase) && unchanged && Boolean(before?.acknowledged) };
+    });
     const progress = progressOf(next);
     transaction.set(
       ref,

@@ -5,6 +5,6 @@ export type Comment = { id: string; phaseId: string; from: "client" | "developer
 export const isComplete = (phase: Phase) => phase.tasks.length > 0 && phase.tasks.every((t) => t.status === "done");
 
 export function progressOf(phases: Phase[]) {
-  const tasks = phases.flatMap((p) => p.tasks);
-  return tasks.length ? Math.round((tasks.filter((t) => t.status === "done").length / tasks.length) * 100) : 0;
+  const done = phases.flatMap((p) => (p.tasks.length ? p.tasks.map((t) => t.status === "done") : [false]));
+  return done.length ? Math.floor((done.filter(Boolean).length / done.length) * 100) : 0;
 }
