@@ -148,3 +148,35 @@ ${input.revisionFeedback || "No previous revision feedback."}
   }
   return validateProposal(parsed);
 }
+
+export function createProposalStarter(input: {
+  projectName: string;
+  brief: string;
+  analysisSummary: string;
+  confirmed: string[];
+  clientResponses: ClientClarificationResponse[];
+  revisionFeedback: string;
+}): ProposalDraft {
+  const suppliedDetails = [
+    ...input.confirmed.map((requirement) => `Confirmed requirement: ${requirement}`),
+    ...input.clientResponses.flatMap((response) => response.answers.map((answer) => `Client clarification — ${answer.prompt}: ${answer.answer}`)),
+  ].filter((detail) => detail.trim()).slice(0, 8);
+  const scopeSections = [
+    `Project brief:\n${input.brief.trim()}`,
+    input.analysisSummary.trim() ? `Requirement analysis:\n${input.analysisSummary.trim()}` : "",
+    suppliedDetails.length ? `Confirmed requirements and client answers:\n${suppliedDetails.map((detail) => `- ${detail}`).join("\n")}` : "",
+    input.revisionFeedback.trim() ? `Client feedback to address:\n${input.revisionFeedback.trim()}` : "",
+  ].filter(Boolean);
+
+  return {
+    title: `${input.projectName.trim() || "Project"} Proposal`.slice(0, 120),
+    summary: (input.analysisSummary.trim() || input.brief.trim()).slice(0, 2000),
+    scope: scopeSections.join("\n\n").slice(0, 8000),
+    deliverables: suppliedDetails.length
+      ? suppliedDetails.map((detail) => detail.slice(0, 500))
+      : ["Review and confirm the project scope from the supplied brief before implementation."],
+    timeline: "To be estimated after technical review",
+    estimatedCost: "To be estimated after technical review",
+    assumptions: "Starter draft created from the project brief and available client answers because Gemini was temporarily unavailable. Review this draft before sharing it.",
+  };
+}
