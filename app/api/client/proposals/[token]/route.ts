@@ -23,7 +23,11 @@ async function loadReview(token: string) {
   if (!project.exists || !proposal.exists || project.data()?.ownerUid !== accessData.ownerUid || proposal.data()?.ownerUid !== accessData.ownerUid) {
     return { error: "invalid" as const };
   }
-  return { db, accessRef, accessData, projectData: project.data()!, proposalData: proposal.data()! };
+  const projectData = project.data()!;
+  if (projectData.activeProposalId !== undefined && projectData.activeProposalId !== null && projectData.activeProposalId !== accessData.proposalId) {
+    return { error: "revoked" as const };
+  }
+  return { db, accessRef, accessData, projectRef, projectData, proposalData: proposal.data()! };
 }
 
 function proposalView(data: FirebaseFirestore.DocumentData) {
@@ -81,17 +85,20 @@ export async function POST(request: Request, { params }: { params: Promise<{ tok
     if (review.proposalData.status !== "shared" || review.accessData.reviewedAt) {
       return NextResponse.json({ error: "This proposal has already been reviewed." }, { status: 409, headers: noStore });
     }
-    const proposalRef = review.db.collection("projects").doc(String(review.accessData.projectId))
-      .collection("proposals").doc(String(review.accessData.proposalId));
+    const proposalRef = review.projectRef.collection("proposals").doc(String(review.accessData.proposalId));
     await review.db.runTransaction(async (transaction) => {
-      const [accessSnapshot, proposalSnapshot] = await Promise.all([
+      const [accessSnapshot, proposalSnapshot, projectSnapshot] = await Promise.all([
         transaction.get(review.accessRef),
         transaction.get(proposalRef),
+        transaction.get(review.projectRef),
       ]);
       const access = accessSnapshot.data();
       const proposal = proposalSnapshot.data();
-      if (!accessSnapshot.exists || !proposalSnapshot.exists || access?.revokedAt ||
-        !(access?.expiresAt instanceof Timestamp) || access.expiresAt.toMillis() <= Date.now()) {
+      const project = projectSnapshot.data();
+      if (!accessSnapshot.exists || !proposalSnapshot.exists || !projectSnapshot.exists || access?.revokedAt ||
+        !(access?.expiresAt instanceof Timestamp) || access.expiresAt.toMillis() <= Date.now() ||
+        project?.ownerUid !== review.accessData.ownerUid ||
+        (project?.activeProposalId !== undefined && project.activeProposalId !== null && project.activeProposalId !== access?.proposalId)) {
         throw new Error("PROPOSAL_LINK_INACTIVE");
       }
       if (access.reviewedAt || proposal?.status !== "shared") throw new Error("PROPOSAL_ALREADY_REVIEWED");
@@ -103,6 +110,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ tok
         updatedAt: now,
       });
       transaction.update(review.accessRef, { reviewedAt: now });
+      transaction.update(review.projectRef, { status: "Planning", updatedAt: now });
     });
     return NextResponse.json({ status: decision === "approve" ? "approved" : "changes_requested" }, { headers: noStore });
   } catch (error) {

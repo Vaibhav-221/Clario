@@ -3,10 +3,14 @@ import { getAdminFirestore, isFirebaseAdminConfigured, verifyFirebaseIdToken } f
 import type { ProposalDraft } from "@/lib/proposals/types";
 
 const limits = { title: 120, summary: 2000, scope: 8000, timeline: 1000, estimatedCost: 1000, assumptions: 3000 } as const;
+const editableProposalFields = ["title", "summary", "scope", "deliverables", "timeline", "estimatedCost", "assumptions"] as const;
+const editableProposalFieldSet = new Set<string>(editableProposalFields);
 
 function isProposalDraft(value: unknown): value is ProposalDraft {
-  if (!value || typeof value !== "object") return false;
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
   const proposal = value as Record<string, unknown>;
+  const keys = Object.keys(proposal);
+  if (keys.length !== editableProposalFields.length || keys.some((key) => !editableProposalFieldSet.has(key))) return false;
   return Object.entries(limits).every(([field, limit]) => typeof proposal[field] === "string" && (proposal[field] as string).length <= limit) &&
     Array.isArray(proposal.deliverables) && proposal.deliverables.length <= 20 &&
     proposal.deliverables.every((item) => typeof item === "string" && item.length <= 500);
