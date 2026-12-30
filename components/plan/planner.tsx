@@ -86,7 +86,9 @@ function Plan({ projectId }: { projectId: string }) {
   };
   const markPhaseComplete = (phaseId: string) => {
     if (!phases) return;
-    const next = phases.map((phase) => phase.id === phaseId ? { ...phase, completed: true, acknowledged: false } : phase);
+    const next = phases.map((phase) => phase.id === phaseId
+      ? { ...phase, completed: true, acknowledged: false, tasks: phase.tasks.map((task) => ({ ...task, status: "done" as const })) }
+      : phase);
     setPhases(next); setDirty(true);
     void run("complete", async () => {
       await save(next);

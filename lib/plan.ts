@@ -8,18 +8,21 @@ const id = (value: unknown) => (/^[A-Za-z0-9-]{1,40}$/.test(String(value)) ? Str
 
 export function cleanPhases(value: unknown): Phase[] {
   if (!Array.isArray(value)) return [];
-  const phases: Phase[] = value.slice(0, 20).map((phase) => ({
-    id: id(phase?.id),
-    title: text(phase?.title, 120) || "Untitled phase",
-    ...(phase?.changeId ? { changeId: id(phase.changeId) } : {}),
-    ...(typeof phase?.completed === "boolean" ? { completed: phase.completed } : {}),
-    ...(/^\d{4}-\d{2}-\d{2}$/.test(String(phase?.due)) ? { due: String(phase.due) } : {}),
-    tasks: (Array.isArray(phase?.tasks) ? phase.tasks : []).slice(0, 40).map((task: Record<string, unknown>) => ({
-      id: id(task?.id),
-      title: text(task?.title, 200) || "Untitled task",
-      status: task?.status === "done" || task?.status === "in_progress" ? task.status : "pending",
-    })),
-  }));
+  const phases: Phase[] = value.slice(0, 20).map((phase) => {
+    const completed = phase?.completed === true;
+    return {
+      id: id(phase?.id),
+      title: text(phase?.title, 120) || "Untitled phase",
+      ...(phase?.changeId ? { changeId: id(phase.changeId) } : {}),
+      ...(typeof phase?.completed === "boolean" ? { completed: phase.completed } : {}),
+      ...(/^\d{4}-\d{2}-\d{2}$/.test(String(phase?.due)) ? { due: String(phase.due) } : {}),
+      tasks: (Array.isArray(phase?.tasks) ? phase.tasks : []).slice(0, 40).map((task: Record<string, unknown>) => ({
+        id: id(task?.id),
+        title: text(task?.title, 200) || "Untitled task",
+        status: completed || task?.status === "done" ? "done" : task?.status === "in_progress" ? "in_progress" : "pending",
+      })),
+    };
+  });
   return phases;
 }
 
